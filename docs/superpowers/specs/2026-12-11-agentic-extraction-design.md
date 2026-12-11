@@ -11,7 +11,21 @@ For each new customer, an agent:
 
 People only review what the agent is unsure about.
 
-## The agent's loop
+## Step 0: triage, for every source
+
+Before anything else, each source (an API entity, a spreadsheet, a PDF) gets a cheap `Fingerprint`: its kind, columns, whether a mapping spec has already been approved for it, whether it is one of our own templates, page count, the share of pages with a real text layer, section titles, and free-text columns.
+
+- **Rules first.** Our own import templates, and exports or API entities that match an approved mapping spec and have no free text, go straight to the deterministic path. No model is called.
+- **Then the triage agent.** It reads only the fingerprint, never the whole source. It returns a path (deterministic or agentic) and the parts of the database the source feeds. A PDF is routed section by section, because one vendor data book can hold a datasheet (specs), a parts list (parts), troubleshooting tables (failure knowledge) and procedures (task templates).
+- **Guard rules after the agent.** These hold whatever the agent says:
+  - a mostly scanned PDF always goes to OCR and then the agent;
+  - free-text columns always get free-text coding;
+  - if any section needs the agent, the whole source takes the agentic path;
+  - unknown destinations or paths are rejected.
+
+Both paths end in the same place: uncertain and safety-related rows go to review, then everything is saved into that equipment's tree. Code: `backend/extraction/triage.py`.
+
+## The extraction agent's loop (API and database sources)
 
 ```
 connect -> discover -> profile -> propose mappings -> review -> run (deterministic) -> watch for drift
@@ -86,6 +100,7 @@ None at run time. Coding, mapping and free-text interpretation all happen here, 
 - `backend/extraction/catalogs.py`: default landing fields for SAP catalogs and the Maximo failure hierarchy.
 - `backend/extraction/mapping.py`: proposals, routing thresholds, and a mapping spec applied with lineage.
 - `backend/extraction/lineage.py`: lineage records.
+- `backend/extraction/triage.py`: fingerprint, rule decisions, the triage agent interface, and the guard rules.
 
 ## Next
 
