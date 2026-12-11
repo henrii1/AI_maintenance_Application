@@ -71,6 +71,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .bar .f{height:100%;background:var(--mute);border-radius:5px}
 .bar.lead .f{background:var(--acc)}
 .bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chk{margin-top:12px;border-top:1px solid var(--rule);padding-top:10px;font-size:14px}.chk ol{margin:6px 0 0;padding-left:20px}.chk li{margin:6px 0}.chk span{display:block;color:var(--acc);font-weight:600;font-size:13px}
 .legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;color:var(--mute);margin-top:6px}
 .small{font-size:14px;color:var(--mute)}
 @media(max-width:600px){table{font-size:13.5px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12.5px;font-weight:700;color:var(--mute)}.lede{font-size:17.5px}}
@@ -343,7 +344,8 @@ failure_mode(id, scope_type, scope_id, mechanism_code, cause_class, description,
              hidden bool, safety bool, env bool, ops bool, prior_per_1e6h, source_id)
 symptom(id, text, observed_failure_code, sense, sensor_tag_pattern, discipline)
 fm_symptom(failure_mode_id, symptom_id, strength)                     -- -2 rules out .. +2 strong
-check_def(id, scope_type, scope_id, title, steps, tools, minutes, craft, safety_needs)
+check_def(id, scope_type, scope_id, title, steps, tools, minutes, craft, safety_needs,
+          report_fields jsonb)                                         -- what the technician must enter
 check_outcome(check_id, result, failure_mode_id, weight)              -- result moves which modes
 task_template(id, scope_type, scope_id, activity_code, title, steps jsonb, crafts, hours,
               tools, parts, specs, hold_points, source_id)
@@ -355,7 +357,7 @@ practice_rule(id, tenant_id, applies_when jsonb, checklist_item, mandatory, sour
 work_order(id, tenant_id, cmms_no, asset_id, priority, type, status, description, synced_at)
 plan(id, work_order_id, kind)                                         -- planned | troubleshoot
 plan_version(id, plan_id, n, created_by, reason, hypotheses jsonb, steps jsonb, created_at)
-check_result(id, plan_version_id, check_id, result, note, by, at)
+check_result(id, plan_version_id, check_id, values jsonb, photo_ids, note, by, at)  -- triggers version n+1
 failure_event(id, work_order_id, asset_id, observed_failure_code, asset_item_id,
               mechanism_code, cause_code, detection_code, severity, operating_state)
 maintenance_event(id, work_order_id, activity_code, asset_item_id, parts jsonb, hours jsonb,
@@ -388,8 +390,10 @@ source(id, evidence_id, method, confidence, review_status, reviewer, valid_from)
 </figure>
 <div class="col"><h3>Worked example: "P-101 seal is leaking and the gland is hot"</h3></div>
 <div class="versions" id="vers"></div>
-<p class="small">Sample numbers to show the mechanism; real values come from priors and history.</p>
+<p class="small">Sample numbers to show how it works; real values come from priors and history.</p>
 <div class="col">
+<p class="callout">The checks are part of the plan, not advice beside it. Each version lists the steps that move the diagnosis forward, and each step says exactly what to report back: a number with its unit, a choice from a short list, or a photo. When the technician enters a result, the next version is built straight away, on the device too when offline. Until the results are in, the plan stays open and keeps the job at that version, so it cannot quietly stop at version 1.</p>
+<p>Each result is stored against the check and the plan version. On the device that happens at once and syncs later. At close-out, these results become the confirmed failure record and the as-found values that sharpen the next diagnosis on this machine. If a technician skips a check, the plan says what that costs ("cannot tell flush blockage from worn faces without the flush temperatures") and offers the next most useful one.</p>
 <p>Choosing the next check: for each candidate check, estimate how much it would separate the leading hypotheses, then divide by its cost in minutes and risk (opening anything needs isolation; reading a gauge does not). Do the cheap, non-intrusive checks first. Stop when one failure mode is clearly ahead (for example above 0.8) or when the only remaining checks need the equipment opened, at which point the plan becomes "isolate, open, inspect these items, with these parts on hand", and the parts list comes from the top two or three candidates checked against stock.</p>
 <p>Planned jobs use the same machinery more simply: the work order names the item and activity (or Onesi infers it), the task template gives the skeleton, company practices give the readiness checklist, specs and parts fill in, history adds "last time we also found..." notes, and the planner edits and approves.</p>
 </div>
@@ -635,13 +639,13 @@ source(id, evidence_id, method, confidence, review_status, reviewer, valid_from)
 <script>
 {
 const V=[
- {h:"Version 1",w:"From the report alone: leak at DE seal, gland hot. Plan: permit, gas test, seal flush checks, bring seal kit if in stock.",c:[["Seal faces worn",.34],["Seal flush plugged or no flow",.26],["Running off design (low flow)",.18],["Shaft or bearing problem",.14],["O-ring or gasket failed",.08]]},
- {h:"Version 2",w:"Check result: flush line cold downstream of the orifice, hot upstream. Flow is blocked.",c:[["Seal flush plugged or no flow",.68],["Seal faces worn",.18],["Running off design (low flow)",.07],["Shaft or bearing problem",.04],["O-ring or gasket failed",.03]]},
- {h:"Version 3",w:"Check result: strainer in the flush line found choked. Plan: isolate, clean strainer, inspect faces, replace if damaged.",c:[["Seal flush plugged or no flow",.91],["Seal faces worn",.06],["Running off design (low flow)",.02],["Shaft or bearing problem",.01],["O-ring or gasket failed",0]]}
+ {h:"Version 1",w:"From the technician's report alone: leak at the DE seal, gland hot. Readiness: permit, gas test, spill kit; bring a seal kit (2 in stock).",c:[["Seal faces worn",.34],["Seal flush plugged or no flow",.26],["Running off design (low flow)",.18],["Shaft or bearing problem",.14],["O-ring or gasket failed",.08]],k:[["Read flush line temperature before and after the orifice (contact thermometer, 5 min, pump running)","two numbers in °C"],["Read flow and discharge pressure on the local gauges","m³/h and bar"],["Measure DE bearing vibration and temperature","mm/s and °C"]]},
+ {h:"Version 2",w:"Reported: flush line 92 °C before the orifice, 38 °C after. Flow, pressure and vibration normal. Flow through the flush line is blocked.",c:[["Seal flush plugged or no flow",.68],["Seal faces worn",.18],["Running off design (low flow)",.07],["Shaft or bearing problem",.04],["O-ring or gasket failed",.03]],k:[["Isolate the flush line only (permit allows) and open the strainer and orifice","choose: clean, part blocked or choked; photo"]]},
+ {h:"Version 3",w:"Reported: strainer choked with scale. Repair plan: clean the strainer; isolate the pump; inspect the seal faces; replace them if damaged.",c:[["Seal flush plugged or no flow",.91],["Seal faces worn",.06],["Running off design (low flow)",.02],["Shaft or bearing problem",.01],["O-ring or gasket failed",0]],k:[["Inspect the seal faces","choose: good, scored or cracked; photo"],["Test after restart: leak rate and gland temperature after 30 min","drops a minute and °C"]]}
 ];
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
 const el=document.getElementById('vers');
-if(el){el.innerHTML=V.map(v=>{const mx=Math.max(...v.c.map(x=>x[1]));return '<div class="ver"><h4>'+esc(v.h)+'</h4><div class="why">'+esc(v.w)+'</div>'+v.c.map(x=>'<div class="bar'+(x[1]===mx?' lead':'')+'"><div><span class="t">'+esc(x[0])+'</span><div class="tr"><div class="f" style="width:'+Math.round(x[1]*100)+'%"></div></div></div><b>'+Math.round(x[1]*100)+'%</b></div>').join('')+'</div>'}).join('')}
+if(el){el.innerHTML=V.map(v=>{const mx=Math.max(...v.c.map(x=>x[1]));return '<div class="ver"><h4>'+esc(v.h)+'</h4><div class="why">'+esc(v.w)+'</div>'+v.c.map(x=>'<div class="bar'+(x[1]===mx?' lead':'')+'"><div><span class="t">'+esc(x[0])+'</span><div class="tr"><div class="f" style="width:'+Math.round(x[1]*100)+'%"></div></div></div><b>'+Math.round(x[1]*100)+'%</b></div>').join('')+'<div class="chk"><b>Steps in this version: report back</b><ol>'+v.k.map(c=>'<li>'+esc(c[0])+'<span>'+esc(c[1])+'</span></li>').join('')+'</ol></div></div>'}).join('')}
 const b=document.getElementById('copy');
 if(b){b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('schema').innerText);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>{b.textContent='Copy'},2000)})}
 }
