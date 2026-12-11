@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Onesi data blueprint</title>
-<meta name="claude:search" content="A design write-up for a maintenance planning assistant: which databases it needs, how ISO 14224 equipment and failure data is structured and linked to RCM, and how an ingestion pipeline turns manuals, work orders and feedback into that structure. Long technical document, including the web, cloud and offline device system flow, with hand-drawn architecture, taxonomy, troubleshooting and pipeline diagrams, tables and a schema sketch.">
+<meta name="claude:search" content="A design write-up for a maintenance planning assistant: which databases it needs, how ISO 14224 equipment and failure data is structured and linked to RCM, and how an ingestion pipeline turns manuals, work orders and feedback into that structure. Long technical document, including agentic extraction from SAP and Maximo, OREDA import, the web, cloud and offline device system flow, with hand-drawn architecture, taxonomy, troubleshooting and pipeline diagrams, tables and a schema sketch.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
 <style>
@@ -117,7 +117,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 </header>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#mind">1 The idea</a><a href="#stores">2 The databases</a><a href="#onboard">3 New vs existing</a><a href="#iso">4 ISO 14224</a><a href="#rcm">5 RCM link</a><a href="#ours">6 Our changes</a><a href="#breakdown">7 Breakdowns</a><a href="#pipeline">8 Pipeline</a><a href="#agentic">9 Agentic or not</a><a href="#ceo">10 CEO deck</a><a href="#system">11 System flow</a><a href="#build">12 Build order</a><a href="#src">Sources</a>
+<a href="#mind">1 The idea</a><a href="#stores">2 The databases</a><a href="#onboard">3 New vs existing</a><a href="#iso">4 ISO 14224</a><a href="#rcm">5 RCM link</a><a href="#ours">6 Our changes</a><a href="#breakdown">7 Breakdowns</a><a href="#pipeline">8 Pipeline</a><a href="#agentic">9 Agentic extraction</a><a href="#ceo">10 CEO deck</a><a href="#system">11 System flow</a><a href="#build">12 Build order</a><a href="#src">Sources</a>
 </nav>
 
 <section class="band" id="mind"><div class="wrap"><div class="col">
@@ -185,7 +185,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 <section class="band" id="iso"><div class="wrap">
 <div class="col">
 <h2>4. ISO 14224, explained for builders</h2>
-<p>ISO 14224 (current edition 2016) is the oil and gas industry's standard for <b>collecting and exchanging reliability and maintenance data</b>. It does not tell you how to maintain anything. It tells you how to describe equipment and its failures so that data from different sites, companies and software can be compared and pooled. OREDA, the industry's shared failure-rate database, was the starting point for ISO 14224, which is why many operators already configure SAP or Maximo failure codes along its lines.</p>
+<p>ISO 14224 (current edition 2016) is copyrighted, so Onesi keeps its own schema and wording modelled on its structure. It is the oil and gas industry's standard for <b>collecting and exchanging reliability and maintenance data</b>. It does not tell you how to maintain anything. It tells you how to describe equipment and its failures so that data from different sites, companies and software can be compared and pooled. OREDA, the industry's shared failure-rate database, was the starting point for ISO 14224, which is why many operators already configure SAP or Maximo failure codes along its lines.</p>
 <p>It has three parts that matter to you:</p>
 <ol>
 <li><b>A taxonomy</b>: where a thing sits, from industry down to part.</li>
@@ -459,20 +459,52 @@ source(id, evidence_id, method, confidence, review_status, reviewer, valid_from)
 </div></section>
 
 <section class="band" id="agentic"><div class="wrap"><div class="col">
-<h2>9. Agentic or not? Mostly not, on purpose</h2>
-<p>Use the simplest thing that works at each station. An agent (a model that decides its own next steps and tools in a loop) is powerful but harder to test, slower, and its mistakes are harder to trace. For data that technicians will act on, traceability wins.</p>
+<h2>9. Agentic extraction: the agent decides what to read and how to map it; code does the bulk copy</h2>
+<p>The pipeline is agentic from end to end. For each new customer, an agent connects to whatever they expose (SAP PM, Maximo, other systems, or CSV exports as a fallback). It works out where the equipment tree, failure catalogs, work history, BOMs and stock live, and copies them into our schema. That schema follows ISO 14224's structure in our own wording, since the standard itself is copyrighted. People only see what the agent is unsure about.</p>
 </div>
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 260" role="img" aria-label="Extraction agent loop: connect read-only, discover, profile, propose mappings with confidence, human review of uncertain ones, deterministic run over the full history with lineage, then watch for drift and loop back.">
+<defs><marker id="ar11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ar12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+<g stroke="currentColor" stroke-width="1.3"><rect x="10" y="50" width="150" height="110" rx="8" fill="var(--panel)"/><rect x="180" y="50" width="150" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/><rect x="350" y="50" width="150" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/><rect x="520" y="50" width="160" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/><rect x="700" y="50" width="150" height="110" rx="8" fill="none" stroke-dasharray="6 4" stroke-width="2"/><rect x="870" y="50" width="150" height="110" rx="8" fill="var(--panel)"/><rect x="1040" y="50" width="150" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/></g>
+<g font-size="15" font-weight="700"><text x="22" y="78">Connect</text><text x="192" y="78" fill="#fff">Discover</text><text x="362" y="78" fill="#fff">Profile</text><text x="532" y="78" fill="#fff">Propose</text><text x="712" y="78">Review</text><text x="882" y="78">Run</text><text x="1052" y="78" fill="#fff">Watch drift</text></g>
+<g font-size="12.5"><text x="22" y="102">read-only user,</text><text x="22" y="120">host allowlist,</text><text x="22" y="138">tenant vault</text>
+<text x="192" y="102" fill="#fff">OData metadata,</text><text x="192" y="120" fill="#fff">Maximo objects,</text><text x="192" y="138" fill="#fff">files: source map</text>
+<text x="362" y="102" fill="#fff">code use, share of</text><text x="362" y="120" fill="#fff">"other" and blank,</text><text x="362" y="138" fill="#fff">free text present</text>
+<text x="532" y="102" fill="#fff">field and code maps,</text><text x="532" y="120" fill="#fff">confidence, reasons,</text><text x="532" y="138" fill="#fff">example records</text>
+<text x="712" y="102">under 0.9 or</text><text x="712" y="120">safety-related:</text><text x="712" y="138">a person decides</text>
+<text x="882" y="102">approved spec on</text><text x="882" y="120">full history, with</text><text x="882" y="138">lineage per row</text>
+<text x="1052" y="102" fill="#fff">new codes or</text><text x="1052" y="120" fill="#fff">fields: profile</text><text x="1052" y="138" fill="#fff">and propose again</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar11)"><line x1="160" y1="105" x2="176" y2="105"/><line x1="330" y1="105" x2="346" y2="105"/><line x1="500" y1="105" x2="516" y2="105"/><line x1="680" y1="105" x2="696" y2="105"/><line x1="850" y1="105" x2="866" y2="105"/><line x1="1020" y1="105" x2="1036" y2="105"/></g>
+<path d="M1115 160V225H425V164" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar12)"/>
+<text x="770" y="246" font-size="13.5" fill="var(--acc)" font-weight="700" text-anchor="middle">scheduled delta syncs: the loop restarts only for what is new</text>
+<text x="945" y="184" font-size="13" text-anchor="middle" fill="var(--mute)">"other" and blank codes:</text><text x="945" y="200" font-size="13" text-anchor="middle" fill="var(--mute)">LLM codes the free text</text>
+<g font-size="13"><rect x="10" y="10" width="14" height="14" rx="3" fill="var(--acc)"/><text x="30" y="22">agent (LLM with read-only tools)</text><rect x="270" y="10" width="14" height="14" rx="3" fill="var(--panel)" stroke="currentColor"/><text x="290" y="22">plain code</text><rect x="390" y="10" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="3 2"/><text x="410" y="22">person</text></g>
+</svg></div>
+<figcaption>The agent runs once per customer and again when something new appears. It writes a mapping spec instead of coding each of the hundreds of thousands of history records itself. That keeps every run cheap and repeatable, and lets a corrected mapping be re-applied to all history at once.</figcaption>
+</figure>
+<div class="col"><h3>Yes: SAP and Maximo failure catalogs come straight in</h3>
+<p>Both systems already code failures along ISO-like lines, so the agent starts from a default landing place for each dimension and adjusts it per customer:</p></div>
 <div class="scroll"><table class="stack">
-<thead><tr><th>Kind</th><th>Use it for</th><th>Why</th></tr></thead>
+<thead><tr><th>Customer system</th><th>Their dimension</th><th>Lands in our schema as</th><th>Watch out for</th></tr></thead>
 <tbody>
-<tr><td><span class="k">Deterministic</span></td><td>Snapshot, parsing, unit conversion, code validation, merging layers, versioning, stats, priors, check selection, device packs, CMMS and inventory sync</td><td>Same input, same output; unit-testable; no cost per run</td></tr>
-<tr><td><span class="k ai">Single LLM call</span></td><td>Document classification when rules fail, extraction into a schema, coding free-text work orders, figure description, suggesting OEM part to stock code matches</td><td>Bounded input and output, schema-validated, easy to evaluate against a labelled set</td></tr>
-<tr><td><span class="k ai">Agent</span></td><td>Two places only. (1) Onboarding gap-filler: reads an equipment's completeness score, searches the documents for missing fields, drafts rows and questions for the client. (2) Run-time assistant for planner and technician, calling tools like <code>get_plan</code>, <code>rank_causes</code>, <code>check_stock</code>, <code>search_evidence</code></td><td>Both need open-ended search; both only write drafts that a person approves</td></tr>
-<tr><td><span class="k hu">Human</span></td><td>Review gate, part map approval, plan approval, the final say on any safety-related row</td><td>Accountability stays with the client's people</td></tr>
+<tr><td>SAP PM</td><td>Object part (catalog B)</td><td>Maintainable item</td><td>Codes vary by catalog profile; the same code can mean different items on different equipment types</td></tr>
+<tr><td>SAP PM</td><td>Damage (C)</td><td>Observed failure or mechanism</td><td>Often mixes what was seen ("leak") with how it failed ("worn")</td></tr>
+<tr><td>SAP PM</td><td>Cause (5)</td><td>Cause</td><td>Heavy use of "other" in practice</td></tr>
+<tr><td>SAP PM</td><td>Activity and task (A, 2)</td><td>Maintenance activity</td><td>Sometimes left blank; the order's operations say more</td></tr>
+<tr><td>Maximo</td><td>Failure class</td><td>Equipment class</td><td>Often per site rather than per equipment type</td></tr>
+<tr><td>Maximo</td><td>Problem, cause, remedy</td><td>Observed failure, mechanism or cause, activity</td><td>Hierarchies are customer-built and uneven in depth</td></tr>
+<tr><td>Both</td><td>Long text on notifications and work orders</td><td>Free-text coding, with confidence</td><td>This is where the real detail is: as-found condition, parts, what fixed it</td></tr>
 </tbody></table></div>
 <div class="col">
-<p><b>Big model at ingestion, small model at run time.</b> Ingestion runs online, once per document, and can afford the most capable model. Run time may be offline on a laptop-class model. The structure you build at ingestion is what lets the small model succeed: it should only need to pick the right card or row, call a deterministic tool, and phrase the answer. Test this directly: for each onboarded model, keep a set of 50 to 100 real questions and breakdown scenarios, and score the local model against it before shipping a device pack.</p>
-<p><b>Completeness score per equipment.</b> Onboarding is done when an equipment reaches a threshold: tree to maintainable item level, specs for each item, at least the standard failure modes per item, a check for each mode, a task template for each common activity, parts mapped to stock. Show this on an admin screen; it is also your sales tool ("P-101 is 92% onboarded").</p>
+<h3>Guardrails</h3>
+<ul>
+<li><b>Read-only by construction.</b> The customer gives a display-only user (an SAP technical user or a read-only Maximo key). The agent's only HTTP access is a wrapper that allows GET and HEAD to that customer's hosts, and it has no write tools at all. Writing back to the CMMS is a later, separate feature with its own consent.</li>
+<li><b>Each customer sealed off.</b> One worker per customer run, credentials from that customer's vault only, no memory or examples carried between customers, and LLM calls on zero retention.</li>
+<li><b>Lineage on every row.</b> Source system, entity, source key, run, mapping version, and for every coded field: how it was coded (rule, LLM or person), the confidence, and by what. Raw extracts are kept in the customer's encrypted staging area so any run can be replayed.</li>
+<li><b>People decide only the uncertain cases.</b> Proposals with confidence of 0.9 or more are accepted and audited by sampling. Anything below that, and anything safety-related, goes to a person. Catch-all codes are never mapped; their records are coded from the free text instead.</li>
+<li><b>Small offline models are not affected.</b> All the interpretation happens in the cloud with a capable model; devices only receive the reviewed, coded result.</li>
+</ul>
+<p>The same agent pattern covers manuals and documents: it finds them, classifies them, and links them to assets, with the extraction steps from section 8. The run-time assistant for planners and technicians is a second agent, with tools such as <code>get_plan</code>, <code>rank_causes</code>, <code>check_stock</code> and <code>search_evidence</code>, reading only published knowledge.</p>
 </div></div></section>
 
 <section class="band" id="ceo"><div class="wrap">

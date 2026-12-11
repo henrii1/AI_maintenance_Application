@@ -1,7 +1,9 @@
-"""Onesi code lists that map to ISO 14224 (2016).
+"""Onesi code lists, modelled on the structure of ISO 14224 (2016).
 
-Onesi keeps its own codes with an ISO column; for the codes below ours equal ISO's.
-Check these lists against a licensed copy of ISO 14224 before freezing them.
+ISO 14224 is copyrighted. We keep our own schema and our own wording for every label; the short
+codes are kept equal to the ISO codes only so customer data already coded that way (SAP and
+Maximo catalogues, OREDA) maps without translation. Do not copy definitions or tables from the
+standard into this repo. Check the code set against a licensed copy before freezing it.
 """
 from __future__ import annotations
 
@@ -20,27 +22,27 @@ EQUIPMENT_CLASSES: dict[str, str] = {
 
 # Observed failure ("failure mode" in ISO 14224) codes for rotating equipment.
 OBSERVED_FAILURES: dict[str, str] = {
-    "AIR": "Abnormal instrument reading",
+    "AIR": "Instrument reads abnormally",
     "BRD": "Breakdown",
-    "ELF": "External leakage - fuel",
-    "ELP": "External leakage - process medium",
-    "ELU": "External leakage - utility medium",
-    "ERO": "Erratic output",
-    "FTS": "Fail to start on demand",
-    "HIO": "High output",
-    "INL": "Internal leakage",
-    "LOO": "Low output",
-    "NOI": "Noise",
-    "OHE": "Overheating",
+    "ELF": "Leaks fuel outside",
+    "ELP": "Leaks process fluid outside",
+    "ELU": "Leaks oil, water or other utility outside",
+    "ERO": "Output unsteady",
+    "FTS": "Will not start",
+    "HIO": "Output too high",
+    "INL": "Leaks internally",
+    "LOO": "Output too low",
+    "NOI": "Abnormal noise",
+    "OHE": "Runs hot",
     "OTH": "Other",
-    "PDE": "Parameter deviation",
-    "PLU": "Plugged / choked",
-    "SER": "Minor in-service problems",
-    "STD": "Structural deficiency",
-    "STP": "Fail to stop on demand",
+    "PDE": "A reading is out of range",
+    "PLU": "Blocked",
+    "SER": "Small in-service problem",
+    "STD": "Structural damage",
+    "STP": "Will not stop",
     "UNK": "Unknown",
-    "UST": "Spurious stop",
-    "VIB": "Vibration",
+    "UST": "Stops unexpectedly",
+    "VIB": "Vibrates",
 }
 
 # Failure mechanism codes (ISO 14224 Annex B style).
