@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onesi data blueprint</title>
+<meta name="claude:search" content="A design write-up for a maintenance planning assistant: which databases it needs, how ISO 14224 equipment and failure data is structured and linked to RCM, and how an ingestion pipeline turns manuals, work orders and feedback into that structure. Long technical document, including the web, cloud and offline device system flow, with hand-drawn architecture, taxonomy, troubleshooting and pipeline diagrams, tables and a schema sketch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical design document read by the person who will build it
+   IDEA an engineering data book: numbered sections, ruled tables, drawings with callouts
+   PICTURE the system map up top (sources, pipeline, stores, users), then a drawing per section
+   COLOUR white ground, near-black ink, vermilion for AI/LLM steps and the core store; night is warm black
+   TYPE Sofia Sans Condensed 800 for headings, Instrument Sans for text
+   LAYOUT title and conclusion across the top, full-width map below; one calm column with wide figures */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#141211,#f1ece8);--mute:light-dark(#5f5853,#b2a8a1);--rule:light-dark(#e3dedb,#2f2724);--acc:light-dark(#e8380d,#ff6a42);--tint:light-dark(#fff1ec,#2a1610);--panel:light-dark(#f6f4f2,#1b1513)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.col{max-width:780px}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:22ch}
+h2{font-size:clamp(28px,3.4vw,38px);margin:0 0 14px}
+h3{font-size:23px;margin:30px 0 8px}
+p{margin:0 0 14px}
+.lede{font-size:19px;max-width:66ch;margin-top:18px}
+.top{border-top:10px solid var(--acc)}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-block:1px solid var(--rule);background:var(--bg)}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:10px 12px;border-radius:6px;background:var(--panel)}
+nav a:hover,nav a:focus-visible{background:var(--tint);outline:2px solid var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.scroll{overflow-x:auto}
+figure{margin:22px 0 28px}
+figure .scroll svg{display:block;width:100%;height:auto}
+figcaption{color:var(--mute);font-size:14.5px;margin-top:8px;max-width:80ch}
+svg text:not([fill]){fill:currentColor}
+svg text{font-family:"Instrument Sans",system-ui,sans-serif}
+.w9{min-width:900px}.w7{min-width:700px}
+section{border-top:1px solid var(--rule)}
+.k{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--panel);white-space:nowrap}
+.k.ai{background:var(--acc);color:#fff}
+.k.hu{outline:1.5px dashed var(--ink);background:none}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0 22px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 10px 6px;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:8px 10px;vertical-align:top}
+td code,p code,li code{font-size:13.5px;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+tr.hl td{background:var(--tint)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px 36px}
+.box{background:var(--panel);border-radius:10px;padding:18px 20px}
+.box h3{margin-top:0}
+.box.acc{background:var(--tint);border-left:0}
+ul,ol{padding-left:22px;margin:0 0 14px}
+li{margin:4px 0}
+.callout{border-left:4px solid var(--acc);padding:4px 0 4px 16px;margin:18px 0;font-size:17.5px;max-width:72ch}
+pre{overflow-x:auto;background:var(--panel);border-radius:10px;padding:16px 18px;font-size:13.5px;line-height:1.5;margin:0}
+.codehead{display:flex;justify-content:space-between;align-items:center;margin-top:18px;margin-bottom:6px}
+button{font:600 14px "Instrument Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px;margin:16px 0 8px}
+.ver{border:1px solid var(--rule);border-radius:10px;padding:14px 16px}
+.ver h4{margin:0 0 2px;font-size:16px}
+.ver .why{color:var(--mute);font-size:14px;margin-bottom:10px;min-height:3em}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.bar .t{display:block;margin-bottom:3px}
+.bar .tr{height:10px;background:var(--panel);border-radius:5px;overflow:hidden}
+.bar .f{height:100%;background:var(--mute);border-radius:5px}
+.bar.lead .f{background:var(--acc)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:14px;color:var(--mute);margin-top:6px}
+.small{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13.5px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12.5px;font-weight:700;color:var(--mute)}.lede{font-size:17.5px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>Build everything on one equipment tree, with a failure layer on every maintainable item</h1>
+<p class="lede">Store each onboarded machine the ISO 14224 way (site down to part), and hang the RCM failure knowledge (symptoms, failure modes, checks, repair tasks, specs, parts) on each maintainable item. Planning, readiness checklists, breakdown troubleshooting and stats then become queries over that one structure. The heavy reading of manuals and work orders happens once, at ingestion, with large models and a human review gate, so the small offline model only has to look things up and explain them.</p>
+
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 545" role="img" aria-label="System map: seven kinds of source data flow through one ingestion pipeline into shared, per-company curated, and per-company synced stores, which feed the planner, technician, offline and management apps; feedback from closed jobs flows back into the pipeline.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+<g font-size="15" font-weight="700"><text x="20" y="34">Sources</text><text x="282" y="34">Ingestion</text><text x="470" y="34">Stores</text><text x="950" y="34">Used by</text></g>
+<g font-size="14" fill="none" stroke="currentColor" stroke-width="1.3">
+<rect x="20" y="60" width="210" height="46" rx="6"/><rect x="20" y="117" width="210" height="46" rx="6"/><rect x="20" y="174" width="210" height="46" rx="6"/><rect x="20" y="231" width="210" height="46" rx="6"/><rect x="20" y="288" width="210" height="46" rx="6"/><rect x="20" y="345" width="210" height="46" rx="6"/><rect x="20" y="402" width="210" height="46" rx="6"/>
+</g>
+<g font-size="14"><text x="34" y="88">OEM manuals, drawings</text><text x="34" y="145">Data book, BOM, SPIR</text><text x="34" y="202">CMMS asset register</text><text x="34" y="259">Work order + failure history</text><text x="34" y="316">Inventory (SAP MM, Excel)</text><text x="34" y="373">SOPs, HSE, permit rules</text><text x="34" y="430">Technician feedback</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)"><line x1="230" y1="83" x2="278" y2="83"/><line x1="230" y1="140" x2="278" y2="140"/><line x1="230" y1="197" x2="278" y2="197"/><line x1="230" y1="254" x2="278" y2="254"/><line x1="230" y1="311" x2="278" y2="311"/><line x1="230" y1="368" x2="278" y2="368"/><line x1="230" y1="425" x2="278" y2="425"/></g>
+<rect x="282" y="60" width="150" height="390" rx="8" fill="var(--panel)" stroke="currentColor" stroke-width="1.3"/>
+<g font-size="14"><text x="298" y="92">1 Snapshot</text><text x="298" y="134">2 Parse</text><text x="298" y="176" fill="var(--acc)" font-weight="700">3 Link to asset</text><text x="298" y="218" fill="var(--acc)" font-weight="700">4 Extract</text><text x="298" y="260">5 Code to ISO</text><text x="298" y="302">6 Reconcile</text><text x="298" y="344" font-weight="700">7 Review gate</text><text x="298" y="386">8 Publish + pack</text><text x="298" y="428" class="small" fill="var(--mute)">red = LLM step</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)"><line x1="432" y1="95" x2="468" y2="95"/><line x1="432" y1="225" x2="468" y2="225"/><line x1="432" y1="355" x2="468" y2="355"/></g>
+<g font-size="13" fill="var(--mute)"><text x="470" y="54">Shared by every customer, owned by Onesi</text><text x="470" y="154">Per company, curated and versioned</text><text x="470" y="314">Per company, synced and logged</text></g>
+<rect x="470" y="60" width="435" height="72" rx="8" fill="var(--panel)" stroke="currentColor" stroke-width="1.3"/>
+<text x="486" y="88" font-size="16" font-weight="700">Standard library</text><text x="486" y="114" font-size="13.5">class templates · failure library · standard plans · checklists</text>
+<g stroke="currentColor" stroke-width="1.3" fill="none"><rect x="470" y="162" width="210" height="62" rx="8"/><rect x="695" y="162" width="210" height="62" rx="8"/><rect x="695" y="234" width="210" height="62" rx="8"/><rect x="470" y="322" width="210" height="58" rx="8"/><rect x="695" y="322" width="210" height="58" rx="8"/><rect x="470" y="390" width="210" height="58" rx="8"/><rect x="695" y="390" width="210" height="58" rx="8"/></g>
+<rect x="470" y="234" width="210" height="62" rx="8" fill="var(--acc)"/>
+<g font-size="15" font-weight="700"><text x="484" y="188">Company practices</text><text x="709" y="188">Asset registry</text><text x="484" y="260" fill="#fff">Equipment knowledge</text><text x="709" y="260">Evidence store</text><text x="484" y="346">Job mirror</text><text x="709" y="346">Inventory mirror</text><text x="484" y="414">Event history</text><text x="709" y="414">Stats views</text></g>
+<g font-size="12.5"><text x="484" y="210">SOPs, permits, codes</text><text x="709" y="210">the tree, tags, criticality</text><text x="484" y="282" fill="#fff">ISO tree + RCM layer</text><text x="709" y="282">docs, chunks, figures</text><text x="484" y="368">open work orders</text><text x="709" y="368">stock, locations</text><text x="484" y="436">ISO-coded jobs</text><text x="709" y="436">MTTR, MTBF, accuracy</text></g>
+<g stroke="currentColor" stroke-width="1.3" fill="none"><rect x="950" y="60" width="230" height="70" rx="8"/><rect x="950" y="167" width="230" height="70" rx="8"/><rect x="950" y="274" width="230" height="70" rx="8"/><rect x="950" y="381" width="230" height="70" rx="8"/></g>
+<g font-size="15" font-weight="700"><text x="964" y="90">Planner dashboard</text><text x="964" y="197">Technician app</text><text x="964" y="304">Technician device</text><text x="964" y="411">Company dashboard</text></g>
+<g font-size="12.5"><text x="964" y="114">draft plans, parts, estimates</text><text x="964" y="221">checklist, chat, voice, checks</text><text x="964" y="328">offline copy + local model</text><text x="964" y="435">repair stats, plan quality</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)"><line x1="905" y1="95" x2="946" y2="95"/><line x1="905" y1="202" x2="946" y2="202"/><line x1="905" y1="265" x2="946" y2="300"/><line x1="905" y1="419" x2="946" y2="416"/></g>
+<path d="M1065 451V500H357V454" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ara)"/>
+<text x="600" y="526" font-size="14" fill="var(--acc)" font-weight="700" text-anchor="middle">every closed job goes back through the pipeline: confirmed failure, as-found values, hours, parts</text>
+</svg></div>
+<figcaption>The whole system on one page. The red store, Equipment knowledge, is the heart of it; everything else either feeds it or reads from it. On a phone, scroll the drawing sideways.</figcaption>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#mind">1 The idea</a><a href="#stores">2 The databases</a><a href="#onboard">3 New vs existing</a><a href="#iso">4 ISO 14224</a><a href="#rcm">5 RCM link</a><a href="#ours">6 Our changes</a><a href="#breakdown">7 Breakdowns</a><a href="#pipeline">8 Pipeline</a><a href="#agentic">9 Agentic or not</a><a href="#ceo">10 CEO deck</a><a href="#system">11 System flow</a><a href="#build">12 Build order</a><a href="#src">Sources</a>
+</nav>
+
+<section class="band" id="mind"><div class="wrap"><div class="col">
+<h2>1. The one idea to hold in your head</h2>
+<p>Doc Palmer's planning handbook says the planner's most valuable asset is the <b>component level file</b>: a folder per piece of equipment holding past work orders, parts used, clearances found and standard plans, so each job starts "up the learning curve" from the last one (Palmer, Ch. 2 Principle 3 and Ch. 5 "Closing and filing feedback"). He describes the planner as a <b>file clerk</b> for the crews: "Tell me what happened and I'll have this information for you next time."</p>
+<p>Onesi is that file, made structured and searchable, and pre-filled from manufacturer data and industry knowledge so a new customer gets value on day one. ISO 14224 gives the file its shelves (where each fact belongs on the machine). RCM, as defined by SAE JA1011 and explained in JA1012, gives it the failure logic (what can go wrong with each part, how you would notice, and what restores it).</p>
+<p class="callout">Two things make or break this for small offline models: every fact sits in a typed field on a specific maintainable item (not in a paragraph), and every fact points back to the page it came from.</p>
+</div></div></section>
+
+<section class="band" id="stores"><div class="wrap">
+<div class="col">
+<h2>2. The databases, and what each one is for</h2>
+<p>You listed four (standard practices, company practices, equipment ISO knowledge, stats). You need nine, but they sort into three layers, and only one of them is hard. In practice these are schemas in one Postgres database online, and a filtered SQLite copy per site offline, not nine servers.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Store</th><th>Layer</th><th>What it holds</th><th>Who writes it</th><th>Main reader</th></tr></thead>
+<tbody>
+<tr><td><b>Standard library</b></td><td>Shared</td><td>Equipment class templates (boundary, subunits, maintainable items), failure and symptom library, diagnostic checks, standard job plans per class and activity, default readiness checklist, code lists mapped to ISO</td><td>Onesi team, from standards and public sources; slowly improved from anonymised customer learning if contracts allow</td><td>Every new company; fallback for any gap</td></tr>
+<tr><td><b>Company practices</b></td><td>Company</td><td>Readiness rules (permit types, isolation, gas test, approvals, who to notify), priority definitions, work type and craft codes, site standards (vibration limits, torque tables), checklist overrides</td><td>Extracted from the maintenance management manual and HSE procedures; edited by the client admin</td><td>Readiness checklist, plan drafts</td></tr>
+<tr><td><b>Asset registry</b></td><td>Company</td><td>The tree: site, plant, system, equipment unit (tag), class, make, model, serial, criticality, operating context; the map from CMMS functional locations and equipment numbers to our tags; the list of onboarded equipment</td><td>CMMS import, P&amp;IDs, SLDs; reviewed by the client</td><td>Job intake (localise every work order)</td></tr>
+<tr class="hl"><td><b>Equipment knowledge</b></td><td>Company</td><td>Per model and per tag: maintainable items and parts, specs (clearances, torques, fits, acceptance values), failure modes, symptoms, checks, repair task templates, BOM to stock code links, prior failure rates</td><td>The ingestion pipeline, through the review gate</td><td>Planner, technician, troubleshooting engine</td></tr>
+<tr><td><b>Evidence store</b></td><td>Company</td><td>Original documents, pages, chunks, figures, embeddings (the repo's <code>content.db</code> today). Every knowledge row cites rows here</td><td>Parse stage</td><td>Citations, "show me the page", fallback search</td></tr>
+<tr><td><b>Job mirror</b></td><td>Synced</td><td>Open and recent work orders from the CMMS: number, tag, description, priority, dates, status, trade</td><td>CMMS connector (API or scheduled export); no-CMMS mode writes here directly</td><td>Planner and technician job lists</td></tr>
+<tr><td><b>Inventory mirror</b></td><td>Synced</td><td>Stock codes, quantities, store locations, interchangeable alternatives, OEM part number to stock code map</td><td>Inventory connector; the part map is AI-suggested and human-approved</td><td>Plan drafts, spare lookup</td></tr>
+<tr><td><b>Event history</b></td><td>Synced</td><td>Every past and new job as an ISO 14224 failure record and maintenance record, plan versions, check results, technician feedback</td><td>History import and every closed job</td><td>Learning loop, priors, stats</td></tr>
+<tr><td><b>Stats views</b></td><td>Synced</td><td>Derived only, never typed in: MTTR, MTBF, reactive share, estimate accuracy, first-time fix, guide helpfulness</td><td>Computed from event history</td><td>Company dashboard</td></tr>
+</tbody></table></div>
+<div class="col">
+<p>Two rules keep this clean. <b>Stats are views, not a database</b>: if you store MTTR as a number someone typed, it will drift from the jobs it summarises. And <b>the mirrors are never the source of truth</b>: the CMMS owns work orders, the inventory system owns stock. Onesi copies, links and writes back only what the client agrees to.</p>
+</div>
+</div></section>
+
+<section class="band" id="onboard"><div class="wrap">
+<div class="col">
+<h2>3. New companies inherit, existing companies override</h2>
+<p>Every piece of knowledge is resolved through four layers. A fact at a lower layer wins; if it is missing, the layer above answers. That is how a start-up with no data still gets a full plan, and how a major with 20 years of SAP history gets a plan that sounds like their own planners wrote it.</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w7" viewBox="0 0 1100 210" role="img" aria-label="Four inheritance layers from standard library to company to equipment model to individual tag; lower layers override higher ones.">
+<defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="10" y="30" width="235" height="120" rx="8" fill="var(--panel)"/><rect x="290" y="30" width="235" height="120" rx="8"/><rect x="570" y="30" width="235" height="120" rx="8"/><rect x="850" y="30" width="240" height="120" rx="8" stroke="var(--acc)" stroke-width="2.5"/></g>
+<g font-size="17" font-weight="700"><text x="26" y="62">Standard</text><text x="306" y="62">Company</text><text x="586" y="62">Equipment model</text><text x="866" y="62" fill="var(--acc)">Tag (one machine)</text></g>
+<g font-size="13.5"><text x="26" y="90">Centrifugal pump class:</text><text x="26" y="110">seal leak checks, standard</text><text x="26" y="130">plan, generic checklist</text>
+<text x="306" y="90">Gas test before any</text><text x="306" y="110">breaking of containment;</text><text x="306" y="130">their own torque table</text>
+<text x="586" y="90">Flowserve DVSH: wear ring</text><text x="586" y="110">clearance 0.43 mm, OEM</text><text x="586" y="130">troubleshooting table</text>
+<text x="866" y="90">P-101: flush line plugs every</text><text x="866" y="110">~8 months; seal swapped to</text><text x="866" y="130">a new model in 2025</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"><line x1="248" y1="90" x2="286" y2="90"/><line x1="528" y1="90" x2="566" y2="90"/><line x1="808" y1="90" x2="846" y2="90"/></g>
+<text x="550" y="186" font-size="14" text-anchor="middle" fill="var(--mute)">more general  →  more specific: when two layers disagree, the more specific one wins and the conflict is logged</text>
+</svg></div>
+<figcaption>Example values are illustrative, not taken from a real data sheet.</figcaption>
+</figure>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Store</th><th>New company (little or no data)</th><th>Existing company (has data)</th></tr></thead>
+<tbody>
+<tr><td>Company practices</td><td>Copy the standard readiness checklist and code lists; a 30-minute setup form (permit types, approvers, priorities)</td><td>Extract rules from their maintenance management manual, PTW and HSE procedures; map their priority and work type codes to ours</td></tr>
+<tr><td>Asset registry</td><td>Technician or planner picks site, system and class from a guided form; Onesi proposes the tree from the class template</td><td>Import the CMMS functional location and equipment hierarchy; map each level to ours; flag tags with no class</td></tr>
+<tr><td>Equipment knowledge</td><td>Class template plus whatever OEM manual they hold; failure priors from the standard library</td><td>Same, plus their PM task lists, past job plans, failure reports, any FMEA or RCM studies, and history-derived priors per tag</td></tr>
+<tr><td>Job mirror</td><td>No-CMMS mode: jobs created in Onesi (and exportable)</td><td>CMMS API, or a scheduled CSV or Excel export of open work orders</td></tr>
+<tr><td>Inventory mirror</td><td>Optional Excel stock list; otherwise plans say "check stock"</td><td>SAP MM, Maximo inventory or Excel; build the OEM part to stock code map</td></tr>
+<tr><td>Event history</td><td>Starts empty; fills from the first closed job</td><td>Back-load years of work orders, coded to ISO by the pipeline; this sets the MTBF and MTTR baseline</td></tr>
+</tbody></table></div>
+<div class="col"><p class="small">The technician device gets a <b>device pack</b> (see section 11): a SQLite file holding only that site's tree, the knowledge for its onboarded equipment, checklists, the relevant document chunks and embeddings, a stock snapshot and the open jobs. Changes made offline queue up and sync when a connection returns.</p></div>
+</div></section>
+
+<section class="band" id="iso"><div class="wrap">
+<div class="col">
+<h2>4. ISO 14224, explained for builders</h2>
+<p>ISO 14224 (current edition 2016) is the oil and gas industry's standard for <b>collecting and exchanging reliability and maintenance data</b>. It does not tell you how to maintain anything. It tells you how to describe equipment and its failures so that data from different sites, companies and software can be compared and pooled. OREDA, the industry's shared failure-rate database, was the starting point for ISO 14224, which is why many operators already configure SAP or Maximo failure codes along its lines.</p>
+<p>It has three parts that matter to you:</p>
+<ol>
+<li><b>A taxonomy</b>: where a thing sits, from industry down to part.</li>
+<li><b>Equipment class definitions</b>: for each kind of equipment (centrifugal pump, compressor, electric motor, gas turbine...), a drawn <b>boundary</b> and a fixed list of subunits and maintainable items.</li>
+<li><b>Three record types with code lists</b>: equipment data, failure data, maintenance data.</li>
+</ol>
+<h3>4.1 The taxonomy: nine levels, we use seven</h3>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>ISO level</th><th>ISO name</th><th>Onesi name</th><th>P-101 example</th><th>Where the data comes from</th></tr></thead>
+<tbody>
+<tr><td>1–2</td><td>Industry, business category</td><td>(implied by the tenant)</td><td>Petroleum, upstream</td><td>Contract</td></tr>
+<tr><td>3</td><td>Installation</td><td>Site</td><td>Offshore platform A</td><td>Asset register</td></tr>
+<tr><td>4</td><td>Plant / unit</td><td>Plant</td><td>Crude export</td><td>Asset register, plot plans</td></tr>
+<tr><td>5</td><td>Section / system</td><td>System</td><td>Crude transfer</td><td>P&amp;IDs, process descriptions</td></tr>
+<tr class="hl"><td>6</td><td>Equipment unit</td><td>Equipment (tag)</td><td>P-101 centrifugal pump</td><td>CMMS equipment record, datasheet</td></tr>
+<tr><td>7</td><td>Subunit</td><td>Subunit</td><td>Pump unit</td><td>Class template, OEM manual</td></tr>
+<tr class="hl"><td>8</td><td>Component / maintainable item</td><td>Maintainable item</td><td>Drive-end mechanical seal</td><td>Sectional drawing, BOM</td></tr>
+<tr><td>9</td><td>Part</td><td>Part</td><td>Seal faces, O-rings</td><td>Parts list, SPIR, stock codes</td></tr>
+</tbody></table></div>
+<div class="col">
+<p>Levels 1 to 5 describe <b>where and how the equipment is used</b>; levels 6 to 9 describe <b>the equipment itself</b>. The two highlighted levels are where you will spend your effort. Level 6 is where work orders and failure modes attach. Level 8, the <b>maintainable item</b>, is the smallest thing a technician repairs or replaces as a unit, and it is where all failure knowledge hangs.</p>
+<h3>4.2 Boundaries: deciding what is "the pump"</h3>
+<p>Every class has a boundary drawing. It settles questions that otherwise wreck your data: if the motor burns out, is that a pump failure? Under ISO 14224 the driver is its own equipment unit (class: electric motor) with its own boundary, so the answer is no; it is a motor failure that stopped the pump. Without boundaries, the same event is coded three ways by three planners and your statistics mean nothing.</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w7" viewBox="0 0 1100 430" role="img" aria-label="Centrifugal pump boundary: inside are five subunits; the electric motor driver, suction and discharge valves, power supply and the plant control system sit outside.">
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="250" y="40" width="600" height="350" rx="14" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-dasharray="10 7"/>
+<text x="270" y="68" font-size="16" font-weight="700" fill="var(--acc)">Boundary: centrifugal pump (equipment unit, level 6)</text>
+<g fill="var(--panel)" stroke="currentColor" stroke-width="1.2"><rect x="275" y="90" width="175" height="135" rx="8"/><rect x="465" y="90" width="210" height="190" rx="8"/><rect x="690" y="90" width="140" height="135" rx="8"/><rect x="275" y="240" width="175" height="130" rx="8"/><rect x="690" y="240" width="140" height="130" rx="8"/><rect x="465" y="295" width="210" height="75" rx="8"/></g>
+<g font-size="15" font-weight="700"><text x="288" y="115">Power transmission</text><text x="478" y="115">Pump unit</text><text x="703" y="115">Lubrication</text><text x="288" y="265">Control + monitoring</text><text x="703" y="265">Miscellaneous</text><text x="478" y="320">Seal support system</text></g>
+<g font-size="13"><text x="288" y="140">coupling to driver</text><text x="288" y="160">gearbox (if any)</text><text x="288" y="180">bearings, seals</text>
+<text x="478" y="140">casing · impeller · shaft</text><text x="478" y="160">wear rings · radial bearing</text><text x="478" y="180">thrust bearing</text><text x="478" y="200" font-weight="700" fill="var(--acc)">mechanical seals (DE, NDE)</text><text x="478" y="220">valves · piping</text>
+<text x="703" y="140">reservoir · oil</text><text x="703" y="160">pump · filter</text><text x="703" y="180">cooler · valves</text>
+<text x="288" y="290">sensors (vibration,</text><text x="288" y="310">temperature, pressure)</text><text x="288" y="330">local control unit</text><text x="288" y="350">wiring · valves</text>
+<text x="703" y="290">cooling / heating</text><text x="703" y="310">purge · baseplate</text><text x="703" y="330">flange joints</text>
+<text x="478" y="345">plan piping, pot, cooler</text></g>
+<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="20" y="150" width="180" height="90" rx="8"/><rect x="900" y="110" width="180" height="60" rx="8"/><rect x="900" y="260" width="180" height="60" rx="8"/><rect x="20" y="300" width="180" height="60" rx="8"/><rect x="430" y="0" width="240" height="30" rx="6"/></g>
+<g font-size="14.5" font-weight="700"><text x="34" y="178">Electric motor</text><text x="914" y="138">Suction valve</text><text x="914" y="288">Discharge valve</text><text x="34" y="328">Power supply</text></g>
+<g font-size="13"><text x="34" y="200">own equipment unit,</text><text x="34" y="220">own boundary</text><text x="914" y="158">piping system</text><text x="914" y="308">piping system</text><text x="34" y="348">electrical system</text><text x="550" y="20" text-anchor="middle">plant control system (outside)</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar3)"><line x1="200" y1="195" x2="272" y2="160"/><line x1="900" y1="140" x2="854" y2="140"/><line x1="852" y1="290" x2="896" y2="290"/><line x1="110" y1="300" x2="110" y2="244"/><line x1="550" y1="32" x2="550" y2="37"/></g>
+</svg></div>
+<figcaption>How the standard typically draws a centrifugal pump. Subunit and item names follow the ISO 14224 Annex A pattern in our own words; check the exact lists against your licensed copy before you freeze the class template.</figcaption>
+</figure>
+<div class="col">
+<h3>4.3 The failure record: the chain that makes troubleshooting possible</h3>
+<p>This is the part most people misread. ISO 14224 does not describe a failure with one code. It uses a chain of separate fields, each at a different level of the tree:</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 300" role="img" aria-label="Failure chain: symptom, ISO failure mode at equipment level, maintainable item, failure mechanism, failure cause; RCM functional failure maps to the ISO failure mode and the RCM failure mode maps to item plus mechanism plus cause.">
+<defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<path d="M250 70H475" stroke="var(--mute)" stroke-width="1.3" fill="none"/><path d="M250 70v10M475 70v10" stroke="var(--mute)" stroke-width="1.3"/>
+<text x="362" y="58" font-size="13.5" text-anchor="middle" fill="var(--mute)">RCM: functional failure</text>
+<path d="M500 70H1190" stroke="var(--acc)" stroke-width="2" fill="none"/><path d="M500 70v10M1190 70v10" stroke="var(--acc)" stroke-width="2"/>
+<text x="845" y="58" font-size="13.5" text-anchor="middle" fill="var(--acc)" font-weight="700">RCM: failure mode = item + mechanism (+ cause when it changes the fix)</text>
+<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="10" y="95" width="215" height="110" rx="8" stroke-dasharray="5 4"/><rect x="250" y="95" width="225" height="110" rx="8"/><rect x="500" y="95" width="215" height="110" rx="8"/><rect x="740" y="95" width="215" height="110" rx="8"/><rect x="975" y="95" width="215" height="110" rx="8"/></g>
+<g font-size="12.5" fill="var(--mute)"><text x="24" y="118">Onesi addition</text><text x="264" y="118">equipment unit (level 6)</text><text x="514" y="118">level 8</text><text x="754" y="118">physical process</text><text x="989" y="118">why it happened</text></g>
+<g font-size="16" font-weight="700"><text x="24" y="142">Symptom</text><text x="264" y="142">Failure mode</text><text x="514" y="142">Maintainable item</text><text x="754" y="142">Failure mechanism</text><text x="989" y="142">Failure cause</text></g>
+<g font-size="13.5"><text x="24" y="166">drips at DE seal gland,</text><text x="24" y="186">about 20 a minute</text><text x="264" y="166">ELP: external leakage,</text><text x="264" y="186">process medium</text><text x="514" y="166">DE mechanical seal,</text><text x="514" y="186">in subunit pump unit</text><text x="754" y="166">2.4 wear (of seal</text><text x="754" y="186">faces)</text><text x="989" y="166">3.2 operating error:</text><text x="989" y="186">run dry at start-up</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar4)"><line x1="225" y1="150" x2="246" y2="150"/><line x1="475" y1="150" x2="496" y2="150"/><line x1="715" y1="150" x2="736" y2="150"/><line x1="955" y1="150" x2="971" y2="150"/></g>
+<g font-size="13.5"><text x="250" y="240"><tspan font-weight="700">Also recorded:</tspan> detection method (7 casual observation) · severity (degraded) · operating state at failure (running) · impact on safety and production</text><text x="250" y="266" fill="var(--mute)">What the technician sees first is on the left; what we must work out is on the right. Troubleshooting is walking this chain left to right.</text></g>
+</svg></div>
+<figcaption>One seal leak, recorded the ISO way. The code numbers are the standard's Annex B style; Onesi will keep its own codes with a column holding the ISO equivalent.</figcaption>
+</figure>
+<div class="col">
+<p class="callout">The word trap: ISO's "failure mode" is what you <i>observe</i> at the equipment (leaking, vibrating, won't start). RCM's "failure mode" is the <i>event that causes it</i> at a part (seal faces worn). Your breakdown flow starts with the first and must find the second. Name them differently in your code: <code>observed_failure</code> and <code>failure_mode</code>.</p>
+<h3>4.4 The code lists you will use</h3>
+<p>These are the standard's lists in short form. Treat them as your starting enumerations.</p>
+</div>
+<div class="two">
+<div class="box"><h3>Observed failure (rotating equipment)</h3><p class="small">ISO "failure mode", per class. Typical for pumps and compressors:</p>
+<p>BRD breakdown · ELP external leak, process · ELU external leak, utility (oil, water) · ERO erratic output · FTS fail to start · STP fail to stop · HIO high output · LOO low output · INL internal leak · NOI noise · OHE overheating · PDE parameter deviation · PLU plugged · SER minor in-service problem · STD structural deficiency · UST spurious stop · VIB vibration · AIR abnormal instrument reading · OTH other · UNK unknown</p></div>
+<div class="box"><h3>Failure mechanism</h3><p class="small">How it failed physically, at the maintainable item:</p>
+<p><b>1 Mechanical</b>: leakage, vibration, clearance or alignment, deformation, looseness, sticking. <b>2 Material</b>: cavitation, corrosion, erosion, wear, breakage, fatigue, overheating, burst. <b>3 Instrument</b>: control failure, no signal, faulty signal, out of adjustment, software, common mode. <b>4 Electrical</b>: short circuit, open circuit, no power, faulty power, earth fault. <b>5 External</b>: blockage, contamination, other. <b>6 Misc</b>: no cause found, combined, other, unknown.</p></div>
+<div class="box"><h3>Failure cause</h3><p class="small">Why. Root cause analysis lives here:</p>
+<p><b>1 Design</b>: improper capacity, improper material. <b>2 Fabrication or installation</b> error. <b>3 Operation or maintenance</b>: off-design service, operating error, maintenance error, expected wear and tear. <b>4 Management</b>: documentation error, management error. <b>5 Misc</b>: not found, common cause, combined, other, unknown.</p></div>
+<div class="box"><h3>Detection method and maintenance activity</h3>
+<p><b>Detection</b>: periodic maintenance, functional test, inspection, periodic condition monitoring, continuous condition monitoring, production interference, casual observation, corrective maintenance, on demand.</p>
+<p><b>Activity</b>: replace, repair, modify, adjust, refit, check, service, test, inspect, overhaul, combination.</p></div>
+</div>
+<div class="col">
+<h3>4.5 The maintenance record</h3>
+<p>Every job, corrective or preventive, is stored with: equipment, linked failure record (if corrective), category (corrective or preventive), priority, activity, subunit and maintainable item worked on, spare parts used, man-hours per discipline, active repair time, downtime, and delays (waiting for parts, permits, access). Palmer's feedback list (Ch. 5) adds the planner's view: actual versus estimated hours with the reason when they differ by more than 20%, as-found clearances, special tools used or made, and recommendations for the next plan. Store both; MTTR and estimate accuracy come straight out of these fields.</p>
+</div>
+</div></section>
+
+<section class="band" id="rcm"><div class="wrap">
+<div class="col">
+<h2>5. How RCM (SAE JA1011 and JA1012) fits on top</h2>
+<p>SAE JA1011 sets the criteria a process must meet to be called RCM: seven questions, asked for each asset in its operating context. JA1012 is the guide that explains each question. ISO 14224 is where you record what happened; RCM is the analysis of what <i>can</i> happen and what to do about it. Onesi needs the outputs of the first five questions for every maintainable item, and a light version of the last two.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>RCM question</th><th>What it means</th><th>Where it lives in Onesi</th><th>What Onesi does with it</th></tr></thead>
+<tbody>
+<tr><td>1 Functions</td><td>What must it do, to what standard, in this context (JA1012 §6)</td><td>Function rows on the equipment unit, with performance standards (flow, head, no leaks)</td><td>Defines "failed"; gives test acceptance values</td></tr>
+<tr><td>2 Functional failures</td><td>Ways it fails to do that, total or partial (§7)</td><td>Linked to ISO observed-failure codes</td><td>Entry point of breakdown triage</td></tr>
+<tr class="hl"><td>3 Failure modes</td><td>The events that cause each functional failure (§8)</td><td>Failure mode rows on each maintainable item: item + mechanism + cause class</td><td>Candidate list for troubleshooting; scope of planned jobs</td></tr>
+<tr class="hl"><td>4 Failure effects</td><td>What happens when it occurs (§9)</td><td>Symptom rows, damage, and the restoration task</td><td>Matches what the technician reports; gives the fix</td></tr>
+<tr><td>5 Consequences</td><td>Hidden or evident; safety, environment, operations, economic (§10)</td><td>Four flags per failure mode (light version)</td><td>Orders checks safety-first; adds checklist items (gas test, spill kit)</td></tr>
+<tr><td>6 Proactive tasks</td><td>On-condition, scheduled restoration, scheduled discard, with intervals (§13)</td><td>Task templates linked to the failure modes they manage</td><td>These are your P3/P4 planned jobs: standard plans come from here</td></tr>
+<tr><td>7 Default actions</td><td>Failure-finding, run to failure, one-time change (§14)</td><td>Optional, imported if the client has an RCM study</td><td>Context only (why something is run to failure)</td></tr>
+</tbody></table></div>
+<div class="col">
+<h3>Two passages from JA1012 that shape the design</h3>
+<p><b>Level of causation (§8.3).</b> JA1012 shows a pump failure analysed at seven levels of detail, from "pump set fails" down to "assembly error" and beyond, and warns that drilling down could go on forever ("the technician was distracted... his child was ill"). The rule is to stop at the level where you can choose a policy. Onesi's equivalent rule: <b>stop at the level a technician can check and fix</b>, which is nearly always maintainable item plus mechanism. Record the cause as a separate field so root cause analysis can use it, but do not let it multiply your failure modes.</p>
+<p><b>What a failure effect must say (§9.2).</b> JA1011 requires each effect to state: what evidence shows the failure has occurred, whether it can hurt people or the environment, how it affects production, what physical damage it causes, and what must be done to restore function. Read that list again with breakdowns in mind: the <b>evidence</b> is your symptom signature, and the <b>restoration</b> is your repair plan. A well-written RCM effect is a troubleshooting entry and a plan skeleton in one.</p>
+<p><b>Sources of failure modes (§8.4).</b> Include failures that have happened before, failures current maintenance is already preventing, and credible ones that have not happened yet. That maps neatly onto three of your ingestion sources: work order history, PM task lists, and OEM manuals plus the standard library.</p>
+</div>
+</div></section>
+
+<section class="band" id="ours"><div class="wrap">
+<div class="col">
+<h2>6. Our version: ISO 14224 plus what a planner and technician need</h2>
+<p>ISO 14224 was designed for reliability statistics, not for guiding a repair. Keep its structure and codes, and add the pieces it lacks. Everything hangs off the maintainable item on a tag:</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w7" viewBox="0 0 1100 470" role="img" aria-label="Hub diagram: the maintainable item on a tag at the centre, linked to specs, parts and stock, failure modes, symptoms, checks, task templates, history events and evidence citations.">
+<g stroke="currentColor" stroke-width="1.3"><line x1="550" y1="235" x2="160" y2="70"/><line x1="550" y1="235" x2="550" y2="60"/><line x1="550" y1="235" x2="940" y2="70"/><line x1="550" y1="235" x2="130" y2="235"/><line x1="550" y1="235" x2="970" y2="235"/><line x1="550" y1="235" x2="160" y2="400"/><line x1="550" y1="235" x2="550" y2="410"/><line x1="550" y1="235" x2="940" y2="400"/></g>
+<rect x="405" y="185" width="290" height="100" rx="12" fill="var(--acc)"/>
+<text x="550" y="227" font-size="18" font-weight="700" text-anchor="middle" fill="#fff">Maintainable item</text><text x="550" y="252" font-size="14" text-anchor="middle" fill="#fff">P-101 › pump unit › DE seal</text>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="1.3"><rect x="20" y="30" width="280" height="80" rx="8"/><rect x="410" y="10" width="280" height="80" rx="8"/><rect x="800" y="30" width="280" height="80" rx="8"/><rect x="10" y="195" width="240" height="80" rx="8"/><rect x="850" y="195" width="240" height="80" rx="8"/><rect x="20" y="360" width="280" height="80" rx="8"/><rect x="410" y="380" width="280" height="80" rx="8"/><rect x="800" y="360" width="280" height="80" rx="8" stroke-dasharray="5 4"/></g>
+<g font-size="15.5" font-weight="700"><text x="36" y="60">Specs</text><text x="426" y="40">Failure modes</text><text x="816" y="60">Symptoms (new)</text><text x="26" y="225">Parts + stock</text><text x="866" y="225">Checks (new)</text><text x="36" y="390">Task templates (new)</text><text x="426" y="410">History events</text><text x="816" y="390">Evidence citations</text></g>
+<g font-size="13"><text x="36" y="82">typed value, unit, tolerance,</text><text x="36" y="100">"face flatness ≤ 2 light bands"</text><text x="426" y="62">item + mechanism + cause class,</text><text x="426" y="80">consequence flags, prior rate</text><text x="816" y="82">what you see, hear, smell, read;</text><text x="816" y="100">which sensor tag; how strong</text><text x="26" y="247">OEM part no. ↔ stock code,</text><text x="26" y="265">alternatives, qty in store</text><text x="866" y="247">test, tools, minutes, safety</text><text x="866" y="265">needs, what each result means</text><text x="36" y="412">steps, crafts, hours, tools,</text><text x="36" y="430">parts, specs: Palmer standard plan</text><text x="426" y="432">ISO failure + maintenance</text><text x="426" y="450">records, as-found values</text><text x="816" y="412">every row: source doc, page,</text><text x="816" y="430">confidence, review status</text></g>
+</svg></div>
+<figcaption>The modified model. Boxes marked "new" are not in ISO 14224; they are what turns a reliability record into a repair guide.</figcaption>
+</figure>
+<div class="col">
+<h3>The eleven changes, and why each one matters for small models</h3>
+<ol>
+<li><b>Our own codes, with an ISO column.</b> The deck already says this, and it is right: you avoid reproducing the standard's tables, you can extend freely, and you can still import ISO-coded client data and use OREDA rates where the customer holds a licence.</li>
+<li><b>Symptom as its own entity.</b> ISO's observed-failure codes are too coarse ("VIB"). A technician says "rumbling at the drive end, worse at high flow". Symptoms are fine-grained, linked to failure modes with a strength (strongly suggests, consistent with, rules out).</li>
+<li><b>Check as its own entity.</b> A diagnostic test (feel bearing housing, read TI-101, inspect flush line, megger the motor) with tools, minutes, craft, safety prerequisites, and for each possible result which failure modes it raises or lowers. This is what the breakdown plan is made of.</li>
+<li><b>Task templates per item and activity.</b> Palmer's standard plan, stored as steps with craft, hours, tools, parts, specs and hold points. Planned jobs and repair plans are assembled from these.</li>
+<li><b>Typed specs.</b> Clearances, torques, fits, acceptance values as number, unit, tolerance and condition. A small model must never pull a torque out of a paragraph at run time.</li>
+<li><b>Discipline tag</b> (mechanical, electrical, instrumentation) on every item, from the CEO deck.</li>
+<li><b>Light consequences</b> per failure mode: hidden or evident, and safety, environment, operations, economic flags. Drives check order and checklist additions.</li>
+<li><b>Priors</b> per failure mode: a class-level rate (from the company's own OREDA licence if they have one, else the standard library), adjusted by counts from this tag's and this model's history. Ranks candidates before any check is done.</li>
+<li><b>Operating context modifiers</b> (JA1012 §6.1): sour service, offshore, standby versus duty, hazardous area zone. They add checklist items and shift priors.</li>
+<li><b>Provenance and versioning on every row</b>: source document and page, method (OEM, standard, history, feedback), confidence, reviewer, valid-from. Lets you show citations, roll back a bad import, and prefer site facts over generic ones.</li>
+<li><b>Plans as versions</b>: a plan is an append-only list of versions, each holding the open hypotheses, the checks done and their results. Covered in the next section.</li>
+</ol>
+</div>
+<div class="codehead"><b>Schema sketch (Postgres; the device's SQLite copy is the same tables, filtered)</b><button type="button" id="copy">Copy</button></div>
+<pre id="schema"><code>-- shared library (tenant_id IS NULL) and company rows (tenant_id set) share tables
+equipment_class(id, code, iso_code, name, boundary_note)
+class_item(id, class_id, subunit, name, discipline, iso_code)            -- template tree
+equipment_model(id, class_id, maker, model, tenant_id)
+model_item(id, model_id, class_item_id, oem_ref, drawing_item_no)
+asset(id, tenant_id, site, plant, system, tag, cmms_id, model_id, criticality, context jsonb)
+asset_item(id, asset_id, model_item_id, serial, installed_on)          -- per tag overrides
+
+spec(id, scope_type, scope_id, name, value, unit, tol_minus, tol_plus, condition, source_id)
+failure_mode(id, scope_type, scope_id, mechanism_code, cause_class, description,
+             hidden bool, safety bool, env bool, ops bool, prior_per_1e6h, source_id)
+symptom(id, text, observed_failure_code, sense, sensor_tag_pattern, discipline)
+fm_symptom(failure_mode_id, symptom_id, strength)                     -- -2 rules out .. +2 strong
+check_def(id, scope_type, scope_id, title, steps, tools, minutes, craft, safety_needs)
+check_outcome(check_id, result, failure_mode_id, weight)              -- result moves which modes
+task_template(id, scope_type, scope_id, activity_code, title, steps jsonb, crafts, hours,
+              tools, parts, specs, hold_points, source_id)
+part(id, model_item_id, oem_part_no, description, qty_per)
+stock_item(id, tenant_id, stock_code, description, qty, location, synced_at)
+part_stock(part_id, stock_item_id, relation, approved_by)             -- exact | alternative
+practice_rule(id, tenant_id, applies_when jsonb, checklist_item, mandatory, source_id)
+
+work_order(id, tenant_id, cmms_no, asset_id, priority, type, status, description, synced_at)
+plan(id, work_order_id, kind)                                         -- planned | troubleshoot
+plan_version(id, plan_id, n, created_by, reason, hypotheses jsonb, steps jsonb, created_at)
+check_result(id, plan_version_id, check_id, result, note, by, at)
+failure_event(id, work_order_id, asset_id, observed_failure_code, asset_item_id,
+              mechanism_code, cause_code, detection_code, severity, operating_state)
+maintenance_event(id, work_order_id, activity_code, asset_item_id, parts jsonb, hours jsonb,
+                  active_minutes, downtime_minutes, delays jsonb, as_found jsonb)
+feedback(id, work_order_id, helpful_score, wrong_step_ids, missing_info, recommendation)
+evidence(id, tenant_id, document_id, page, chunk_id, figure_id)       -- the repo's content.db
+source(id, evidence_id, method, confidence, review_status, reviewer, valid_from)</code></pre>
+<p class="small">scope_type is one of class, model or asset_item, which is how the four inheritance layers resolve: query asset_item, then model, then class, and take the most specific row.</p>
+</div></section>
+
+<section class="band" id="breakdown"><div class="wrap">
+<div class="col">
+<h2>7. Breakdowns: a plan at every level of knowledge</h2>
+<p>Palmer's answer to troubleshooting jobs (Ch. 5, "Troubleshooting") is that the planner should not try to make the plan perfect; planning is "a library service that should be able to give technicians a good head start", and the plan improves each time the feedback is filed. Your versioned plan does the same thing within one job instead of across jobs. Each version is a full plan: what to bring, what to check first, and what to do if a check comes back a certain way.</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 250" role="img" aria-label="Troubleshooting loop: technician reports the effect, Onesi codes it, ranks candidate failure modes, issues a plan version with the next checks; results loop back until one cause is confirmed, then the repair plan, test and close.">
+<defs><marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="10" y="60" width="150" height="80" rx="8"/><rect x="190" y="60" width="150" height="80" rx="8"/><rect x="370" y="60" width="160" height="80" rx="8"/><rect x="560" y="60" width="170" height="80" rx="8" fill="var(--tint)" stroke="var(--acc)" stroke-width="2"/><rect x="760" y="60" width="130" height="80" rx="8"/><rect x="920" y="60" width="130" height="80" rx="8"/><rect x="1075" y="60" width="115" height="80" rx="8"/></g>
+<g font-size="14.5" font-weight="700"><text x="22" y="90">Technician</text><text x="202" y="90">Code it</text><text x="382" y="90">Rank causes</text><text x="572" y="90" fill="var(--acc)">Plan version n</text><text x="772" y="90">Repair plan</text><text x="932" y="90">Test</text><text x="1087" y="90">Close</text></g>
+<g font-size="12.5"><text x="22" y="112">reports the effect,</text><text x="22" y="129">by chat or voice</text><text x="202" y="112">observed failure +</text><text x="202" y="129">symptoms on the tag</text><text x="382" y="112">prior × history ×</text><text x="382" y="129">symptom fit</text><text x="572" y="112">readiness, tools, next</text><text x="572" y="129">checks, cheapest first</text><text x="772" y="112">task template,</text><text x="772" y="129">parts in stock</text><text x="932" y="112">acceptance</text><text x="932" y="129">values</text><text x="1087" y="112">confirmed</text><text x="1087" y="129">mode → history</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar5)"><line x1="160" y1="100" x2="186" y2="100"/><line x1="340" y1="100" x2="366" y2="100"/><line x1="530" y1="100" x2="556" y2="100"/><line x1="730" y1="100" x2="756" y2="100"/><line x1="890" y1="100" x2="916" y2="100"/><line x1="1050" y1="100" x2="1071" y2="100"/></g>
+<path d="M645 140V200H450V144" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar6)"/>
+<text x="548" y="222" font-size="13.5" text-anchor="middle" fill="var(--acc)" font-weight="700">check results: version n+1</text>
+<text x="745" y="50" font-size="13" fill="var(--mute)">one cause above threshold</text>
+<path d="M985 140V200H830V144" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#ar5)"/>
+<text x="908" y="222" font-size="13" text-anchor="middle" fill="var(--mute)">test fails: rework, or re-diagnose</text>
+</svg></div>
+<figcaption>The ranking and the choice of next check are deterministic code over the knowledge tables. The language model turns the technician's words into symptoms, and turns the plan back into clear instructions.</figcaption>
+</figure>
+<div class="col"><h3>Worked example: "P-101 seal is leaking and the gland is hot"</h3></div>
+<div class="versions" id="vers"></div>
+<p class="small">Sample numbers to show the mechanism; real values come from priors and history.</p>
+<div class="col">
+<p>Choosing the next check: for each candidate check, estimate how much it would separate the leading hypotheses, then divide by its cost in minutes and risk (opening anything needs isolation; reading a gauge does not). Do the cheap, non-intrusive checks first. Stop when one failure mode is clearly ahead (for example above 0.8) or when the only remaining checks need the equipment opened, at which point the plan becomes "isolate, open, inspect these items, with these parts on hand", and the parts list comes from the top two or three candidates checked against stock.</p>
+<p>Planned jobs use the same machinery more simply: the work order names the item and activity (or Onesi infers it), the task template gives the skeleton, company practices give the readiness checklist, specs and parts fill in, history adds "last time we also found..." notes, and the planner edits and approves.</p>
+</div>
+</div></section>
+
+<section class="band" id="pipeline"><div class="wrap">
+<div class="col">
+<h2>8. The ingestion pipeline, step by step</h2>
+<p>One pipeline, eight stations, run per company and per equipment. Each source type enters at the same door and leaves as candidate rows in the knowledge tables. Nothing reaches the planner or technician until it passes the review gate.</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 330" role="img" aria-label="Eight pipeline stations from snapshot to publish, coloured by whether the step is deterministic code, an LLM call, or human review; feedback from closed jobs re-enters at extraction.">
+<defs><marker id="ar7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ar8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+<g stroke="currentColor" stroke-width="1.3"><rect x="10" y="40" width="130" height="110" rx="8" fill="var(--panel)"/><rect x="160" y="40" width="130" height="110" rx="8" fill="var(--panel)"/><rect x="310" y="40" width="130" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/><rect x="460" y="40" width="130" height="110" rx="8" fill="var(--acc)" stroke="var(--acc)"/><rect x="610" y="40" width="130" height="110" rx="8" fill="var(--panel)"/><rect x="760" y="40" width="130" height="110" rx="8" fill="var(--panel)"/><rect x="910" y="40" width="130" height="110" rx="8" fill="none" stroke-dasharray="6 4" stroke-width="2"/><rect x="1060" y="40" width="130" height="110" rx="8" fill="var(--panel)"/></g>
+<g font-size="15" font-weight="700"><text x="22" y="68">1 Snapshot</text><text x="172" y="68">2 Parse</text><text x="322" y="68" fill="#fff">3 Classify</text><text x="322" y="86" fill="#fff">+ link</text><text x="472" y="68" fill="#fff">4 Extract</text><text x="622" y="68">5 Normalise</text><text x="622" y="86">+ code</text><text x="772" y="68">6 Reconcile</text><text x="922" y="68">7 Review</text><text x="1072" y="68">8 Publish</text></g>
+<g font-size="12.5"><text x="22" y="94">copy source,</text><text x="22" y="112">hash, version</text><text x="172" y="94">text, tables,</text><text x="172" y="112">figures, rows</text><text x="322" y="112" fill="#fff">doc type, which</text><text x="322" y="130" fill="#fff">model or tag</text><text x="472" y="94" fill="#fff">fill schema</text><text x="472" y="112" fill="#fff">per section,</text><text x="472" y="130" fill="#fff">cite chunks</text><text x="622" y="112">units, codes,</text><text x="622" y="130">dedupe, map</text><text x="772" y="94">merge layers,</text><text x="772" y="112">flag conflicts</text><text x="922" y="94">planner or</text><text x="922" y="112">reliability eng.</text><text x="922" y="130">approves</text><text x="1072" y="94">version, card</text><text x="1072" y="112">compile, site</text><text x="1072" y="130">packs</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar7)"><line x1="140" y1="95" x2="156" y2="95"/><line x1="290" y1="95" x2="306" y2="95"/><line x1="440" y1="95" x2="456" y2="95"/><line x1="590" y1="95" x2="606" y2="95"/><line x1="740" y1="95" x2="756" y2="95"/><line x1="890" y1="95" x2="906" y2="95"/><line x1="1040" y1="95" x2="1056" y2="95"/></g>
+<path d="M975 150V215H55V154" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 4" marker-end="url(#ar7)"/>
+<text x="515" y="236" font-size="13" text-anchor="middle" fill="var(--mute)">rejected or corrected rows go back with the reviewer's note; corrections become examples for the extractor</text>
+<path d="M1125 150V285H525V154" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar8)"/>
+<text x="825" y="306" font-size="13.5" text-anchor="middle" fill="var(--acc)" font-weight="700">closed jobs: coded events update history and priors directly; new knowledge (a check, a spec) re-enters at Extract</text>
+<g font-size="13"><rect x="10" y="10" width="14" height="14" rx="3" fill="var(--panel)" stroke="currentColor"/><text x="30" y="22">deterministic code</text><rect x="170" y="10" width="14" height="14" rx="3" fill="var(--acc)"/><text x="190" y="22">LLM call (bounded, schema-checked)</text><rect x="430" y="10" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-dasharray="3 2"/><text x="450" y="22">human</text></g>
+</svg></div>
+<figcaption>Stage 2 also uses a vision model for figures, as the repo's ingest does today. Stage 5 may ask an LLM to suggest a code for free text, but a rule always checks the code is valid for that class.</figcaption>
+</figure>
+<div class="col">
+<h3>What each station does</h3>
+<ol>
+<li><b>Snapshot.</b> Copy every source into object storage with a hash and timestamp. Re-runs skip unchanged files (the repo's ingest already does this). You can always replay a company's onboarding.</li>
+<li><b>Parse.</b> PDFs into pages, sections, tables and figures (existing <code>backend/ingest</code>); spreadsheets and CMMS exports into rows with column mapping saved per client. Scanned documents need OCR here (the SAE file you shared is a scan, for example).</li>
+<li><b>Classify and link.</b> Decide what each document or row is (manual, sectional drawing, SPIR, work order, failure report, SOP) and which class, model or tag it belongs to. Use rules first (tag numbers, model numbers in titles, the manifest), the LLM only when rules fail.</li>
+<li><b>Extract.</b> For each section, one LLM call with a fixed JSON schema for that document type: a troubleshooting table yields symptom, cause and remedy rows; a parts list yields parts; a procedure yields a task template; a work order yields an ISO failure and maintenance record. Every row must cite its chunk; rows without a citation are dropped.</li>
+<li><b>Normalise and code.</b> Units to SI with originals kept, codes validated against the class (a pump cannot have a "fail to close" mode), duplicates merged, items mapped to the class template ("mech seal, DE" and "drive end seal" are the same item).</li>
+<li><b>Reconcile.</b> Merge into the layer model: site practice overrides OEM, OEM overrides standard, history only adjusts priors and adds notes. Disagreements are flagged, never silently resolved.</li>
+<li><b>Review.</b> A review screen, sorted by risk: safety-related rows and low-confidence rows first, high-confidence spec rows sampled. Extend the repo's <code>content/review</code> page idea into this.</li>
+<li><b>Publish and compile.</b> Approved rows get a version. Then compile per-equipment <b>knowledge cards</b>: short, pre-written, fully cited text blocks per item and failure mode, plus the structured rows, and pack them into each device's SQLite copy. Small models do retrieval over cards and lookups over tables; they never read a raw manual.</li>
+</ol>
+</div>
+<h3>Source by source</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Source</th><th>What we pull out</th><th>Lands in</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>OEM manual</td><td>Specs, procedures, troubleshooting tables, intervals, special tools, lifting data</td><td>Specs, task templates, symptoms + checks, evidence</td><td>Highest; mandatory per model</td></tr>
+<tr><td>Sectional drawing, BOM, SPIR</td><td>Item numbers, parts, quantities, interchangeability</td><td>Model items, parts, part to stock map</td><td>High</td></tr>
+<tr><td>CMMS asset register</td><td>Hierarchy, tags, classes, make, model, criticality</td><td>Asset registry</td><td>Needed before anything else</td></tr>
+<tr><td>Past work orders</td><td>Free text and catalogue codes turned into ISO failure and maintenance records; hours; parts</td><td>Event history, priors, "last time" notes</td><td>High but noisy; SAP catalogue codes (object part, damage, cause, activity) help a lot</td></tr>
+<tr><td>Failure and RCA reports</td><td>Confirmed mechanism and cause, as-found condition, fixes</td><td>Failure modes, checks, event history</td><td>Very high, rare</td></tr>
+<tr><td>Existing FMEA or RCM studies</td><td>Functions, failure modes, effects, consequences, tasks</td><td>Failure modes, task templates</td><td>Gold if it exists: near-direct import</td></tr>
+<tr><td>PM task lists and job packs</td><td>Planned tasks, steps, hours, crafts, intervals</td><td>Task templates (company layer)</td><td>High for planned jobs</td></tr>
+<tr><td>SOPs, HSE, permit procedures</td><td>Readiness rules and conditions</td><td>Company practices</td><td>Needed for checklists</td></tr>
+<tr><td>Inventory</td><td>Stock codes, levels, locations</td><td>Inventory mirror</td><td>Needed for parts advice</td></tr>
+<tr><td>OREDA (optional, customer's licence)</td><td>Failure rates per class and failure, item and mechanism shares, repair times</td><td>Rate priors for that company only</td><td>High for ranking; see below</td></tr>
+<tr><td>Technician feedback</td><td>Confirmed mode, as-found values, step corrections, missing info</td><td>Event history directly; knowledge via review</td><td>Compounds over time</td></tr>
+</tbody></table></div>
+<div class="col">
+<h3>Optional: importing a customer's OREDA data</h3>
+<p>OREDA is not open source. It is a joint industry database run for its member companies. You get access through membership (OREDA@Cloud), as a member's contractor, through a subscription on DNV's Veracity marketplace, or by buying the handbook (latest edition 2015). Its terms allow extracted data to be used only while you have access. So <b>Onesi never ships OREDA data</b>; a customer who holds a licence imports their own copy into their own company space.</p>
+<p>Because ISO 14224 grew out of OREDA, the fit is almost one to one: equipment class, subunit, maintainable item, failure mode, mechanism and severity all line up with our codes.</p>
+<ul>
+<li><b>How it comes in:</b> two CSV templates (rates, and shares by item and mechanism), filled from the handbook tables or from an OREDA@Cloud export. Importing requires a declared licence: holder, access type, edition, reference and, for subscriptions, an expiry date. Each row must cite its table and page.</li>
+<li><b>Where it lives:</b> in its own company-owned tables, tagged with the licence. It is never put in the shared standard library or used for cross-company learning, and it only goes onto that company's devices, with the expiry date attached.</li>
+<li><b>What it is used for:</b> only failure rates, how failures split across items, and repair time benchmarks. It never supplies specs, checks, repair steps or checklist items.</li>
+<li><b>How it combines with site data:</b> the OREDA rate (or, without OREDA, the standard library default) is the starting estimate. The company's own fleet history, then this tag's history, update it. The starting estimate's weight is capped, so a large generic population cannot drown out what this site has actually seen. Technician feedback counts only as confirmed failure events and never edits an OREDA row.</li>
+<li><b>When the licence ends:</b> the rows stop being used and Onesi falls back to the standard library. The rows stay stored, so a renewal restores them without a re-import.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" id="agentic"><div class="wrap"><div class="col">
+<h2>9. Agentic or not? Mostly not, on purpose</h2>
+<p>Use the simplest thing that works at each station. An agent (a model that decides its own next steps and tools in a loop) is powerful but harder to test, slower, and its mistakes are harder to trace. For data that technicians will act on, traceability wins.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Kind</th><th>Use it for</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><span class="k">Deterministic</span></td><td>Snapshot, parsing, unit conversion, code validation, merging layers, versioning, stats, priors, check selection, device packs, CMMS and inventory sync</td><td>Same input, same output; unit-testable; no cost per run</td></tr>
+<tr><td><span class="k ai">Single LLM call</span></td><td>Document classification when rules fail, extraction into a schema, coding free-text work orders, figure description, suggesting OEM part to stock code matches</td><td>Bounded input and output, schema-validated, easy to evaluate against a labelled set</td></tr>
+<tr><td><span class="k ai">Agent</span></td><td>Two places only. (1) Onboarding gap-filler: reads an equipment's completeness score, searches the documents for missing fields, drafts rows and questions for the client. (2) Run-time assistant for planner and technician, calling tools like <code>get_plan</code>, <code>rank_causes</code>, <code>check_stock</code>, <code>search_evidence</code></td><td>Both need open-ended search; both only write drafts that a person approves</td></tr>
+<tr><td><span class="k hu">Human</span></td><td>Review gate, part map approval, plan approval, the final say on any safety-related row</td><td>Accountability stays with the client's people</td></tr>
+</tbody></table></div>
+<div class="col">
+<p><b>Big model at ingestion, small model at run time.</b> Ingestion runs online, once per document, and can afford the most capable model. Run time may be offline on a laptop-class model. The structure you build at ingestion is what lets the small model succeed: it should only need to pick the right card or row, call a deterministic tool, and phrase the answer. Test this directly: for each onboarded model, keep a set of 50 to 100 real questions and breakdown scenarios, and score the local model against it before shipping a device pack.</p>
+<p><b>Completeness score per equipment.</b> Onboarding is done when an equipment reaches a threshold: tree to maintainable item level, specs for each item, at least the standard failure modes per item, a check for each mode, a task template for each common activity, parts mapped to stock. Show this on an admin screen; it is also your sales tool ("P-101 is 92% onboarded").</p>
+</div></div></section>
+
+<section class="band" id="ceo"><div class="wrap">
+<div class="col">
+<h2>10. The CEO's deck: worth adopting, with five changes</h2>
+<p>The deck (<i>How Onesi works with the technician, from work order to feedback</i>) is strong. It is clearly written by someone who has worked in maintenance: the priority routing, the per-discipline document lists and the "now versus at contract" split are exactly right. Add it. My changes are below.</p>
+</div>
+<div class="two">
+<div class="box"><h3>Fold in as is</h3>
+<ul>
+<li>The swimlane flows and P1 to P4 routing; one entry, three domains, one feedback loop.</li>
+<li>The mechanical, electrical and instrumentation document lists. They are your onboarding document checklist per equipment.</li>
+<li>Discipline tagging of every part.</li>
+<li>No-CMMS mode, and file imports before integrations.</li>
+<li>Part number to stock code map: AI suggests, a person approves.</li>
+<li>Failure mode library from public sources first.</li>
+<li>Capturing the confirmed failure mode at feedback.</li>
+<li>"Onesi points to the permit system; it does not track permits."</li>
+<li>Seven levels in our own words and codes.</li>
+</ul></div>
+<div class="box acc"><h3>Change</h3>
+<ol>
+<li><b>Breakdowns should not skip the planner's plan.</b> The deck says there is no time for a plan; your brief says the plan <i>is</i> the product, refined in versions. Keep your version: Onesi drafts the troubleshooting plan in seconds, so there is time. Also, Palmer treats workshop repairs of rotating spares as non-urgent work that can be planned normally; split them from P1 breakdowns.</li>
+<li><b>Do not stop RCM at failure effects.</b> Keep a light version of consequences (they decide which check goes first and add safety items to the checklist) and keep proactive tasks (P3/P4 planned jobs mostly <i>are</i> those tasks; standard plans come from them).</li>
+<li><b>Onesi has a role in Test.</b> Acceptance values (vibration limits, alignment tolerances, insulation resistance, seal leak rate) are documentation details, and the test result is what confirms the failure mode. Add a short test checklist.</li>
+<li><b>Feedback is too thin.</b> Add Palmer's items: as-found clearances and condition, actual versus estimated hours with the reason when off by more than 20%, special tools, step-level corrections, and a recommendation for next time. That is the learning signal.</li>
+<li><b>Store symptoms and checks as data, not prose.</b> The deck's "failure mode library: causes, symptoms, checks and fixes" is right in content; build it as the linked tables in section 6 so the troubleshooting can be computed and the small model is not asked to reason it out.</li>
+</ol></div>
+</div>
+<div class="col"><p class="small">Also missing from the deck, and needed: operating context, provenance and versioning, the review gate, the offline device pack, and the company-practices inheritance model.</p></div>
+</div></section>
+
+<section class="band" id="system"><div class="wrap">
+<div class="col">
+<h2>11. The whole system: web app now, technician devices after the first contract</h2>
+<p>The cloud web app is the main product and holds every database. Technicians later get a company-issued device with the mobile app and local models preinstalled (installed privately, not through the Play Store). The device keeps its own copy of the data it needs and works with no signal. Feedback and job results queue on the device and sync when it next finds a connection.</p>
+</div>
+<figure>
+<div class="scroll"><svg class="w9" viewBox="0 0 1200 420" role="img" aria-label="System flow: customer systems feed connectors in the private Onesi cloud; the web app and the sync API sit on one Postgres database; technician devices in phase 2 pull knowledge and jobs down and push feedback up from an outbox when online.">
+<defs><marker id="ar9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ar10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker></defs>
+<g font-size="15" font-weight="700"><text x="10" y="28">Customer systems</text><text x="290" y="28">Onesi cloud, private per company (phase 1, now)</text><text x="900" y="28">Technician device (phase 2)</text></g>
+<rect x="290" y="40" width="500" height="340" rx="12" fill="var(--panel)"/>
+<rect x="900" y="40" width="290" height="340" rx="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="8 6"/>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="1.3"><rect x="10" y="60" width="220" height="56" rx="8"/><rect x="10" y="130" width="220" height="56" rx="8"/><rect x="10" y="200" width="220" height="56" rx="8"/><rect x="10" y="290" width="220" height="70" rx="8" stroke-dasharray="5 4"/>
+<rect x="310" y="60" width="460" height="70" rx="8"/><rect x="310" y="165" width="140" height="70" rx="8"/><rect x="470" y="165" width="140" height="70" rx="8"/><rect x="310" y="275" width="220" height="85" rx="8"/><rect x="550" y="275" width="220" height="85" rx="8"/>
+<rect x="920" y="60" width="250" height="56" rx="8"/><rect x="920" y="135" width="250" height="70" rx="8"/><rect x="920" y="225" width="250" height="70" rx="8"/><rect x="920" y="312" width="250" height="52" rx="8"/></g>
+<rect x="630" y="165" width="140" height="70" rx="8" fill="var(--acc)"/>
+<g font-size="14.5" font-weight="700"><text x="24" y="84">CMMS</text><text x="24" y="154">Inventory</text><text x="24" y="224">Documents</text><text x="24" y="312">Intranet-only site (later)</text>
+<text x="326" y="88">Web app</text><text x="324" y="190">Connectors</text><text x="484" y="190">LLM gateway</text><text x="644" y="190" fill="#fff">API + sync</text><text x="324" y="300">Postgres</text><text x="564" y="300">Documents + ingest</text>
+<text x="934" y="84">Mobile app</text><text x="934" y="160">Local database</text><text x="934" y="250">Local models</text><text x="934" y="335">Outbox</text></g>
+<g font-size="12.5"><text x="24" y="104">SAP PM, Maximo, Excel</text><text x="24" y="174">SAP MM, Excel</text><text x="24" y="244">manuals, SOPs, history</text><text x="24" y="332">connector agent in their</text><text x="24" y="349">network, outbound only</text>
+<text x="326" y="112">planner · technician web view · onboarding + review · dashboards</text><text x="324" y="212">pull jobs, stock</text><text x="484" y="212">zero retention</text><text x="644" y="212" fill="#fff">one contract for</text><text x="644" y="228" fill="#fff">web and mobile</text>
+<text x="324" y="322">all stores, row-level</text><text x="324" y="340">security per company</text><text x="564" y="322">per-company encrypted</text><text x="564" y="340">bucket, workers</text>
+<text x="934" y="104">same screens as the web view</text><text x="934" y="182">encrypted SQLite: the device</text><text x="934" y="198">pack for its site and jobs</text><text x="934" y="272">small LLM, bge-small embeddings,</text><text x="934" y="288">troubleshooting engine</text><text x="934" y="354">feedback waits here offline</text></g>
+<g stroke="currentColor" stroke-width="1.3" marker-end="url(#ar9)"><line x1="230" y1="88" x2="306" y2="190"/><line x1="230" y1="158" x2="306" y2="205"/><line x1="230" y1="228" x2="546" y2="300"/><line x1="230" y1="325" x2="306" y2="225"/><line x1="380" y1="235" x2="380" y2="271"/><line x1="700" y1="235" x2="530" y2="285"/><line x1="700" y1="130" x2="700" y2="161"/></g>
+<line x1="770" y1="185" x2="916" y2="170" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar9)"/>
+<line x1="916" y1="335" x2="770" y2="220" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar10)"/>
+<text x="790" y="148" font-size="13">knowledge +</text><text x="790" y="164" font-size="13">jobs down</text>
+<text x="800" y="300" font-size="13" fill="var(--acc)" font-weight="700">results up</text><text x="800" y="316" font-size="13" fill="var(--acc)" font-weight="700">when online</text>
+</svg></div>
+<figcaption>Phase 1 is the grey cloud box: build it now, including a technician view in the browser so the demo shows the whole loop. Phase 2, the device, reuses the same API and the same data, so build nothing in phase 1 that the device could not copy.</figcaption>
+</figure>
+<div class="col">
+<h3>What this changes in the blueprint</h3>
+<p>Sections 1 to 10 hold. What was called a "site pack" is now the <b>device pack</b>. The rest is a set of decisions that are cheap to make in the web app's schema now and expensive to add later:</p>
+<ol>
+<li><b>IDs made on the client.</b> Use UUIDv7 for every row, never database auto-increment, so a device can create a plan version or a feedback record offline without clashing with anyone.</li>
+<li><b>Sync columns on every table</b>: <code>tenant_id</code>, <code>created_at</code>, <code>updated_at</code>, a row version, and <code>deleted_at</code> instead of real deletes. A device then asks "what changed since version N for my site?" and gets a small delta.</li>
+<li><b>Two kinds of data, two sync rules.</b> Knowledge (tree, failure modes, checks, specs, templates, checklists) is owned by the cloud, read-only on the device, and pulled as published versions. Events (check results, plan versions, feedback, time logs, photos) are append-only: the device adds them and never edits old ones, so there are no merge conflicts. Work order status stays owned by the CMMS and cloud; the device sends requests, not edits.</li>
+<li><b>Engines as pure code over tables.</b> Keep cause ranking, check selection and checklist building in one small module with no network calls and golden tests, so the exact same logic can run on the server now and on the device later.</li>
+<li><b>Keep the local embedding model.</b> The repo already embeds with bge-small through ONNX, which runs on a phone. Do not switch to a cloud-only embedding API, or the vectors in the device pack will not match the device's queries.</li>
+<li><b>One model interface.</b> The assistant calls a model provider that is the cloud model when online and the local one when not, with the same tools. Build that switch in the web app even though it only has one setting today.</li>
+<li><b>Privacy first, from the start.</b> Each company isolated by Postgres row-level security on <code>tenant_id</code> (or a separate database for a large client); TLS and encryption at rest; a separate document bucket and key per company; an audit log of who read what; an LLM provider on zero retention and no training; a choice of hosting region. Cross-company learning is off by default: only the standard library, which Onesi writes, is shared. On the device: disk encryption plus an encrypted SQLite file, device management with remote wipe, and sign-in that works offline for a set grace period.</li>
+<li><b>Intranet-only customers, later.</b> Either a small connector agent inside their network that only makes outbound connections to Onesi, or a single-company deployment in their own cloud or data centre. Keep every connector behind one interface now and both options stay open.</li>
+<li><b>Device pack size.</b> Scope it to the site and the equipment that technician is assigned to, and ship document chunks and figures rather than whole PDFs, so it fits and syncs quickly.</li>
+</ol>
+</div>
+</div></section>
+
+<section class="band" id="build"><div class="wrap"><div class="col">
+<h2>12. Suggested build order (web app first)</h2>
+<p>Phase 1 is everything up to the first contract: the web app, with a technician view in the browser for the demo.</p>
+<ol>
+<li><b>Schema with the sync and privacy rules from section 11 built in</b>: UUIDv7, sync columns, tenant isolation. Centrifugal pump class template, own codes with an ISO column, the tables in section 6. Hand-fill one pump end to end, including 15 to 20 failure modes with their symptoms and checks.</li>
+<li><b>Ranking and check selection</b> as pure code with unit tests on that hand-filled pump. This is your main selling point; prove it before scaling data.</li>
+<li><b>Extend the existing ingest</b> with stage 4 extraction for OEM troubleshooting tables, specs and parts, reusing the Ariel KBE compressor manuals already in the repo (reciprocating compressor class next).</li>
+<li><b>Review screen</b> and versioned publish.</li>
+<li><b>Planner dashboard and technician web view</b>: job list, plan drafts, readiness checklist, troubleshooting with plan versions, feedback form.</li>
+<li><b>Work order history coder</b> against a labelled sample of real work orders; measure accuracy before trusting it.</li>
+<li><b>CMMS and inventory file imports</b>, then API connectors per client.</li>
+<li><b>Stats views and company dashboard.</b></li>
+</ol>
+<p>Phase 2, after the first contract: device selection and management, the mobile app on the same API, the device pack compiler and sync, local models, and an evaluation set of real questions and breakdowns per equipment model that the local model must pass before a device pack ships. Then intranet connectors where a client needs them.</p>
+</div></div></section>
+
+<section class="band" id="src"><div class="wrap"><div class="col">
+<h2>Sources</h2>
+<ul class="small">
+<li>Doc Palmer, <i>Maintenance Planning and Scheduling Handbook</i>, 2nd ed.: Ch. 2 Principles 2, 3 and 5; Ch. 5 Coding work orders, Scoping a job, Troubleshooting, Closing and filing feedback; Ch. 8 Standard plans. (Project file.)</li>
+<li>SAE JA1012 (Jan 2002), <i>A Guide to the Reliability-Centered Maintenance (RCM) Standard</i>: §6 Functions, §8.3 Levels of causation and Figure 4, §8.4 Sources of information, §9.2 Information needed for failure effects, §13 Scheduled tasks. (Project file.)</li>
+<li>Concept map of SAE JA1011 and JA1012, and the team's Session 7 slides. (Uploads.)</li>
+<li><i>How Onesi works with the technician, from work order to feedback</i> (CEO deck). (Upload.)</li>
+<li><a href="https://oreda.com/faq">OREDA FAQ</a> and <a href="https://oreda.com/handbook">OREDA Handbook</a>: access routes, data use terms, latest handbook edition.</li>
+<li><a href="https://www.iso.org/standard/64076.html">ISO 14224:2016</a>, Petroleum, petrochemical and natural gas industries: collection and exchange of reliability and maintenance data for equipment. Code lists here are summarised from working knowledge of Annexes A and B; check them against a licensed copy before freezing your enumerations.</li>
+</ul>
+</div></div></section>
+
+<script>
+{
+const V=[
+ {h:"Version 1",w:"From the report alone: leak at DE seal, gland hot. Plan: permit, gas test, seal flush checks, bring seal kit if in stock.",c:[["Seal faces worn",.34],["Seal flush plugged or no flow",.26],["Running off design (low flow)",.18],["Shaft or bearing problem",.14],["O-ring or gasket failed",.08]]},
+ {h:"Version 2",w:"Check result: flush line cold downstream of the orifice, hot upstream. Flow is blocked.",c:[["Seal flush plugged or no flow",.68],["Seal faces worn",.18],["Running off design (low flow)",.07],["Shaft or bearing problem",.04],["O-ring or gasket failed",.03]]},
+ {h:"Version 3",w:"Check result: strainer in the flush line found choked. Plan: isolate, clean strainer, inspect faces, replace if damaged.",c:[["Seal flush plugged or no flow",.91],["Seal faces worn",.06],["Running off design (low flow)",.02],["Shaft or bearing problem",.01],["O-ring or gasket failed",0]]}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const el=document.getElementById('vers');
+if(el){el.innerHTML=V.map(v=>{const mx=Math.max(...v.c.map(x=>x[1]));return '<div class="ver"><h4>'+esc(v.h)+'</h4><div class="why">'+esc(v.w)+'</div>'+v.c.map(x=>'<div class="bar'+(x[1]===mx?' lead':'')+'"><div><span class="t">'+esc(x[0])+'</span><div class="tr"><div class="f" style="width:'+Math.round(x[1]*100)+'%"></div></div></div><b>'+Math.round(x[1]*100)+'%</b></div>').join('')+'</div>'}).join('')}
+const b=document.getElementById('copy');
+if(b){b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('schema').innerText);b.textContent='Copied'}catch(e){b.textContent='Select and copy'}setTimeout(()=>{b.textContent='Copy'},2000)})}
+}
+</script>
+</body>
+</html>
